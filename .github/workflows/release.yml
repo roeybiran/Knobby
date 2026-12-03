@@ -21,15 +21,20 @@ jobs:
     runs-on: xcode-27
     permissions:
       contents: write
-    env:
-      ARCHIVE_PATH: ${{ runner.temp }}/Knobby.xcarchive
-      DMG_PATH: ${{ runner.temp }}/Knobby-${{ github.ref_name }}.dmg
-      EXPORT_OPTIONS_PLIST: ${{ runner.temp }}/ExportOptions.plist
-      EXPORT_PATH: ${{ runner.temp }}/export
-      STAGING_PATH: ${{ runner.temp }}/dmg
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Configure build paths
+        shell: bash
+        run: |
+          {
+            echo "ARCHIVE_PATH=$RUNNER_TEMP/Knobby.xcarchive"
+            echo "DMG_PATH=$RUNNER_TEMP/Knobby-$GITHUB_REF_NAME.dmg"
+            echo "EXPORT_OPTIONS_PLIST=$RUNNER_TEMP/ExportOptions.plist"
+            echo "EXPORT_PATH=$RUNNER_TEMP/export"
+            echo "STAGING_PATH=$RUNNER_TEMP/dmg"
+          } >> "$GITHUB_ENV"
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
