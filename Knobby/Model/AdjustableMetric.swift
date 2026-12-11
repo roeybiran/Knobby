@@ -1,8 +1,9 @@
 import AudioToolbox
+import CoreGraphics
 import Foundation
 
-struct AdjustableMetric: Identifiable, Hashable {
-  enum Kind: Hashable {
+nonisolated struct AdjustableMetric: Identifiable, Hashable, Sendable {
+  enum Kind: Hashable, Sendable {
     case outputDevice(AudioDeviceID)
     case displayDevice(CGDirectDisplayID)
   }
@@ -22,6 +23,15 @@ struct AdjustableMetric: Identifiable, Hashable {
       isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
     case .displayDevice:
       "sun.max.fill"
+    }
+  }
+
+  var imageAccessibilityDescription: String {
+    switch kind {
+    case .outputDevice:
+      isMuted ? "Muted volume" : "Volume"
+    case .displayDevice:
+      "Brightness"
     }
   }
 }

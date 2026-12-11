@@ -4,13 +4,13 @@ import SwiftUI
 
 // MARK: - AppDelegate
 
-@main
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: Internal
 
   func applicationDidFinishLaunching(_: Notification) {
     NSApplication.shared.setActivationPolicy(.accessory)
+    NSApplication.shared.mainMenu = .mainMenu(settingsTarget: self)
 
     mainWindow.contentViewController = ViewController(model: model) { [weak self] in
       self?.dismissKnobby()
@@ -18,7 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     mainWindow.contentView?.wantsLayer = true
     mainWindow.delegate = self
 
-    let settingsView = NSHostingView(rootView: SettingsView(statusItem: statusItem).fixedSize())
+    let settingsView = NSHostingView(
+      rootView: SettingsView(statusItem: statusItem, window: settingsWindow).fixedSize()
+    )
     settingsWindow.contentView = settingsView
 
     KeyboardShortcuts.onKeyDown(for: .toggleKnobby) { [weak self] in
@@ -47,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   @IBAction
   func orderFrontSettingsWindow(_ sender: Any?) {
+    NSApplication.shared.activate()
     settingsWindow.makeKeyAndOrderFront(sender)
     settingsWindow.orderFrontRegardless()
   }
@@ -88,6 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard let frame = NSScreen.main?.frame else { return }
 
     isVisible = true
+    model.refresh()
+    startRefreshing()
     mainWindow.setFrame(frame, display: true, animate: false)
     mainWindow.alphaValue = 0
     mainWindow.makeKeyAndOrderFront(nil)
@@ -101,9 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = 0.3
       mainWindow.animator().alphaValue = 1
-    } completionHandler: {
+    } completionHandler: { [weak self] in
       Task { @MainActor in
         guard
+          let self,
+          self.isVisible,
           let viewController = self.mainWindow.contentViewController as? ViewController,
           let slider = viewController.firstSlider
         else { return }
@@ -143,10 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = 0.3
       mainWindow.animator().alphaValue = 0
-    } completionHandler: {
+    } completionHandler: { [weak self] in
       Task { @MainActor in
         // Knobby may have been shown again while the hide animation was running.
-        guard !self.isVisible else { return }
+        guard let self, !self.isVisible else { return }
         self.mainWindow.orderOut(nil)
         self.mainWindow.alphaValue = 1
         NSApplication.shared.deactivate()
@@ -161,8 +168,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension AppDelegate: NSWindowDelegate {
   func windowDidBecomeKey(_: Notification) {
     isVisible = true
-    model.refresh()
-    startRefreshing()
+    if refreshTimer == nil {
+      model.refresh()
+      startRefreshing()
+    }
   }
 
   func windowDidResignKey(_: Notification) {

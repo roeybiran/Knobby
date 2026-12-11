@@ -17,12 +17,6 @@
       "version": {
         "up-to-next-major-version": "2.2.2",
       },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/airbnb/swift",
-      "version": {
-        "up-to-next-major-version": "1.2.0",
-      },
     },
   ],
   "files": [
@@ -41,15 +35,16 @@
         },
       ],
     },
-    { "path": "README.md", "target-membership": [ "Knobby/resources" ] },
     {
-      "kind": "group",
-      "name": "Frameworks",
-      "children": [
-        { "path": "/System/Library/PrivateFrameworks/DisplayServices.framework", "target-membership": [ "Knobby/frameworks" ] },
+      "kind": "folder",
+      "path": "KnobbyTests",
+      "target-membership": [
+        "KnobbyTests",
       ],
     },
+    { "path": "README.md" },
     { "path": "<PRODUCTS>/KnobbyDEBUG.app", "id": "CC2F8C0A2DA4790600075E56", "type": "wrapper.application", "index": false },
+    { "path": "<PRODUCTS>/KnobbyTests.xctest", "id": "CC18E8192A5DE0CE0074EB30", "type": "wrapper.cfbundle", "index": false },
   ],
   "targets": [
     {
@@ -66,10 +61,6 @@
         {
           "package": "KeyboardShortcuts",
           "product-name": "KeyboardShortcuts",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift",
-          "product-name": "AirbnbSwiftFormatTool",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -90,18 +81,12 @@
         "DEVELOPMENT_TEAM[config=Release]": "",
         "DEVELOPMENT_TEAM[config=Release][sdk=macosx*]": "YVAVUS4X5W",
         "ENABLE_HARDENED_RUNTIME": "YES",
-        "FRAMEWORK_SEARCH_PATHS": [
-          "$(inherited)",
-          "$(PROJECT_DIR)/Knobby/Resources",
-          "$(PROJECT_DIR)/Knobby/Model",
-        ],
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Knobby/Resources/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Knobby",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Roey Biran",
-        "INFOPLIST_KEY_NSMainNibFile": "MainMenu",
         "INFOPLIST_KEY_NSPrincipalClass": "NSApplication",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
@@ -111,18 +96,40 @@
         "MARKETING_VERSION": "1.8",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Debug]": "com.roeybiran.KnobbyDEBUG",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Release]": "com.roeybiran.Knobby",
+        "PRODUCT_MODULE_NAME": "$(TARGET_NAME:c99extidentifier)",
         "PRODUCT_NAME[config=Debug]": "$(TARGET_NAME)DEBUG",
         "PRODUCT_NAME[config=Release]": "$(TARGET_NAME)",
         "PROVISIONING_PROFILE_SPECIFIER[config=Debug]": "",
         "PROVISIONING_PROFILE_SPECIFIER[config=Debug][sdk=macosx*]": "",
         "PROVISIONING_PROFILE_SPECIFIER[config=Release]": "",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_OBJC_BRIDGING_HEADER": "Knobby/Resources/Knobby-Bridging-Header.h",
-        "SWIFT_VERSION": "5.0",
-        "SYSTEM_FRAMEWORK_SEARCH_PATHS": [
-          "$(inherited)",
-          "$(SYSTEM_LIBRARY_DIR)/PrivateFrameworks",
-        ],
+      },
+    }, {
+      "name": "KnobbyTests",
+      "id": "CC18E8182A5DE0CE0074EB30",
+      "product": "KnobbyTests.xctest",
+      "product-type": "bundle.unit-test",
+      "test-host-target": "Knobby",
+      "dependencies": [
+        "Knobby",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "-",
+        "CODE_SIGN_STYLE": "Manual",
+        "DEAD_CODE_STRIPPING": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "MACOSX_DEPLOYMENT_TARGET": "26.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.roeybiran.KnobbyTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_EMIT_LOC_STRINGS": "NO",
+        "TEST_HOST[config=Debug]": "$(BUILT_PRODUCTS_DIR)/KnobbyDEBUG.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KnobbyDEBUG",
+        "TEST_HOST[config=Release]": "$(BUILT_PRODUCTS_DIR)/Knobby.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Knobby",
       },
     },
   ],

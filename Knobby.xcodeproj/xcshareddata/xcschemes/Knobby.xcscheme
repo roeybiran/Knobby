@@ -40,17 +40,6 @@
                ReferencedContainer = "container:Knobby.xcodeproj">
             </BuildableReference>
          </TestableReference>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CC18E8222A5DE0CE0074EB30"
-               BuildableName = "KnobbyUITests.xctest"
-               BlueprintName = "KnobbyUITests"
-               ReferencedContainer = "container:Knobby.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

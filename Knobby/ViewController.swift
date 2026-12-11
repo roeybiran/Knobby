@@ -20,6 +20,10 @@ final class ViewController: NSViewController {
   // MARK: Internal
 
   override func keyDown(with event: NSEvent) {
+    guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+      super.keyDown(with: event)
+      return
+    }
     switch Int(event.keyCode) {
     case kVK_ANSI_H:
       decrease(nil)
@@ -160,7 +164,9 @@ final class ViewController: NSViewController {
   }()
 
   private var slidersByKind = [AdjustableMetric.Kind: NSSlider]()
+  private var titlesByKind = [AdjustableMetric.Kind: NSTextField]()
   private var imageViewsByKind = [AdjustableMetric.Kind: NSImageView]()
+  private var imageNamesByKind = [AdjustableMetric.Kind: String]()
   private var sliderKindsByIdentifier = [ObjectIdentifier: AdjustableMetric.Kind]()
   private var visibleMetricKinds = [AdjustableMetric.Kind]()
   private var observationTask: Task<Void, Never>?
@@ -177,7 +183,17 @@ final class ViewController: NSViewController {
   private func render(values: [AdjustableMetric]) {
     for value in values {
       slidersByKind[value.id]?.floatValue = value.currentValue
-      imageViewsByKind[value.id]?.image = NSImage(systemSymbolName: value.imageName, accessibilityDescription: nil)
+      if titlesByKind[value.id]?.stringValue != value.deviceName {
+        titlesByKind[value.id]?.stringValue = value.deviceName
+        slidersByKind[value.id]?.setAccessibilityLabel(value.deviceName)
+      }
+      if imageNamesByKind[value.id] != value.imageName {
+        imageNamesByKind[value.id] = value.imageName
+        imageViewsByKind[value.id]?.image = NSImage(
+          systemSymbolName: value.imageName,
+          accessibilityDescription: value.imageAccessibilityDescription,
+        )
+      }
     }
 
     let metricKinds = values.map(\.id)
@@ -186,7 +202,9 @@ final class ViewController: NSViewController {
     visibleMetricKinds = metricKinds
     sliderKindsByIdentifier.removeAll()
     slidersByKind.removeAll()
+    titlesByKind.removeAll()
     imageViewsByKind.removeAll()
+    imageNamesByKind.removeAll()
 
     for arrangedSubview in allSlidersStack.arrangedSubviews {
       allSlidersStack.removeArrangedSubview(arrangedSubview)
@@ -198,7 +216,10 @@ final class ViewController: NSViewController {
       title.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
       title.textColor = .secondaryLabelColor
 
-      let image = NSImage(systemSymbolName: metric.imageName, accessibilityDescription: nil)
+      let image = NSImage(
+        systemSymbolName: metric.imageName,
+        accessibilityDescription: metric.imageAccessibilityDescription,
+      )
       let imageView = NSImageView(image: image ?? .init())
       imageView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -210,6 +231,8 @@ final class ViewController: NSViewController {
         action: #selector(changeSliderValue),
       )
       slider.controlSize = .extraLarge
+      slider.setAccessibilityLabel(metric.deviceName)
+      slider.setAccessibilityTitleUIElement(title)
 
       let controls = NSStackView(views: [imageView, slider])
       controls.orientation = .horizontal
@@ -226,7 +249,9 @@ final class ViewController: NSViewController {
       )
 
       slidersByKind[metric.id] = slider
+      titlesByKind[metric.id] = title
       imageViewsByKind[metric.id] = imageView
+      imageNamesByKind[metric.id] = metric.imageName
       sliderKindsByIdentifier[ObjectIdentifier(slider)] = metric.id
 
       allSlidersStack.addArrangedSubview(row)
@@ -236,10 +261,35 @@ final class ViewController: NSViewController {
         row.widthAnchor.constraint(equalTo: allSlidersStack.widthAnchor),
       ])
     }
-
-    for metric in values {
-      slidersByKind[metric.id]?.floatValue = metric.currentValue
-    }
   }
 
+}
+
+#Preview {
+  let model = Model(
+    audioToolboxClient: .init(
+      outputDevices: {
+        [
+          .init(id: 1, name: "Studio Display Speakers"),
+          .init(id: 2, name: "MacBook Pro Speakers"),
+        ]
+      },
+      getVolume: { $0 == 1 ? 0.65 : 0.25 },
+      setVolume: { _, _ in },
+      isMuted: { $0 == 2 },
+      observeOutputDevices: { _ in {} },
+    ),
+    brightnessClient: .init(
+      displays: {
+        [
+          .init(id: 10, name: "Studio Display"),
+          .init(id: 20, name: "Built-in Retina Display"),
+        ]
+      },
+      getBrightness: { $0 == 10 ? 0.55 : 0.8 },
+      setBrightness: { _, _ in },
+      observeDisplays: { _ in {} },
+    ),
+  )
+  ViewController(model: model)
 }

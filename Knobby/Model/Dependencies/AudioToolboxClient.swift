@@ -1,8 +1,8 @@
 import AudioToolbox
 import Foundation
 
-struct AudioToolboxClient {
-  struct Device: Identifiable, Hashable {
+nonisolated struct AudioToolboxClient: Sendable {
+  struct Device: Identifiable, Hashable, Sendable {
     let id: AudioDeviceID
     let name: String
   }
@@ -43,7 +43,7 @@ struct AudioToolboxClient {
 
       var defaultDeviceAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeOutput,
+        mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
       )
       var defaultDevice = AudioDeviceID.zero
@@ -77,30 +77,31 @@ struct AudioToolboxClient {
             0,
             nil,
             &streamConfigurationSize,
+          ) == noErr,
+          Int(streamConfigurationSize) >= MemoryLayout<AudioBufferList>.size
+        else { return nil }
+
+        let buffer = UnsafeMutableRawBufferPointer.allocate(
+          byteCount: Int(streamConfigurationSize),
+          alignment: MemoryLayout<AudioBufferList>.alignment,
+        )
+        defer { buffer.deallocate() }
+
+        guard
+          let baseAddress = buffer.baseAddress,
+          AudioObjectGetPropertyData(
+            deviceID,
+            &streamConfigurationAddress,
+            0,
+            nil,
+            &streamConfigurationSize,
+            baseAddress,
           ) == noErr
         else { return nil }
 
-        var streamConfigurationBytes = [UInt8](repeating: 0, count: Int(streamConfigurationSize))
-        let hasOutputChannels = streamConfigurationBytes.withUnsafeMutableBytes { bytes in
-          guard
-            let baseAddress = bytes.baseAddress,
-            AudioObjectGetPropertyData(
-              deviceID,
-              &streamConfigurationAddress,
-              0,
-              nil,
-              &streamConfigurationSize,
-              baseAddress,
-            ) == noErr
-          else { return false }
-
-          let bufferList = baseAddress.assumingMemoryBound(to: AudioBufferList.self)
-          let outputBuffers = UnsafeMutableAudioBufferListPointer(bufferList)
-          return outputBuffers.contains(where: { $0.mNumberChannels > 0 })
-        }
-        if !hasOutputChannels {
-          return nil
-        }
+        let bufferList = baseAddress.assumingMemoryBound(to: AudioBufferList.self)
+        let outputBuffers = UnsafeMutableAudioBufferListPointer(bufferList)
+        guard outputBuffers.contains(where: { $0.mNumberChannels > 0 }) else { return nil }
 
         var volumeAddress = AudioObjectPropertyAddress(
           mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
@@ -113,9 +114,7 @@ struct AudioToolboxClient {
         guard AudioObjectIsPropertySettable(deviceID, &volumeAddress, &isSettable) == noErr else {
           return nil
         }
-        if !isSettable.boolValue {
-          return nil
-        }
+        guard isSettable.boolValue else { return nil }
 
         var nameAddress = AudioObjectPropertyAddress(
           mSelector: kAudioObjectPropertyName,
@@ -136,9 +135,12 @@ struct AudioToolboxClient {
           let name
         else { return nil }
 
-        return Device(id: deviceID, name: name.takeUnretainedValue() as String)
+        return Device(id: deviceID, name: name.takeRetainedValue() as String)
       }
       .sorted { lhs, rhs in
+        if lhs.id == rhs.id {
+          return false
+        }
         if lhs.id == defaultDevice {
           return true
         }
@@ -247,7 +249,7 @@ struct AudioToolboxClient {
       )
       var defaultDeviceAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeOutput,
+        mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain,
       )
       let listener: AudioObjectPropertyListenerBlock = { _, _ in
@@ -257,17 +259,21 @@ struct AudioToolboxClient {
       AudioObjectAddPropertyListenerBlock(systemObject, &devicesAddress, queue, listener)
       AudioObjectAddPropertyListenerBlock(systemObject, &defaultDeviceAddress, queue, listener)
 
+      let devicesAddressCopy = devicesAddress
+      let defaultDeviceAddressCopy = defaultDeviceAddress
       return {
-        AudioObjectRemovePropertyListenerBlock(systemObject, &devicesAddress, queue, listener)
-        AudioObjectRemovePropertyListenerBlock(systemObject, &defaultDeviceAddress, queue, listener)
+        var devicesAddr = devicesAddressCopy
+        var defaultDeviceAddr = defaultDeviceAddressCopy
+        AudioObjectRemovePropertyListenerBlock(systemObject, &devicesAddr, queue, listener)
+        AudioObjectRemovePropertyListenerBlock(systemObject, &defaultDeviceAddr, queue, listener)
       }
     },
   )
 
-  var outputDevices: () -> [Device]
-  var getVolume: (_ deviceID: AudioDeviceID) -> Float
-  var setVolume: (_ deviceID: AudioDeviceID, _ volume: Float) -> Void
-  var isMuted: (_ deviceID: AudioDeviceID) -> Bool
-  var observeOutputDevices: (@escaping @Sendable () -> Void) -> () -> Void
+  var outputDevices: @Sendable () -> [Device]
+  var getVolume: @Sendable (_ deviceID: AudioDeviceID) -> Float
+  var setVolume: @Sendable (_ deviceID: AudioDeviceID, _ volume: Float) -> Void
+  var isMuted: @Sendable (_ deviceID: AudioDeviceID) -> Bool
+  var observeOutputDevices: @MainActor @Sendable (@escaping @Sendable () -> Void) -> @MainActor () -> Void
 
 }

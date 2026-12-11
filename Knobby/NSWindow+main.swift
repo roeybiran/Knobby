@@ -1,3 +1,5 @@
+import AppKit
+
 extension NSWindow {
   static let main: NSPanel = {
     let panel = Panel()

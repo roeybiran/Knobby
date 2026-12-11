@@ -13,9 +13,11 @@ final class Model {
   ) {
     self.audioToolboxClient = audioToolboxClient
     self.brightnessClient = brightnessClient
+    let displays = brightnessClient.displays()
     values = Self.makeValues(
       audioToolboxClient: audioToolboxClient,
       brightnessClient: brightnessClient,
+      displays: displays,
     )
     stopObservingOutputDevices = audioToolboxClient.observeOutputDevices { [weak self] in
       Task { @MainActor in
@@ -30,6 +32,7 @@ final class Model {
   }
 
   isolated deinit {
+    refreshTask?.cancel()
     stopObservingOutputDevices()
     stopObservingDisplays()
   }
@@ -64,24 +67,53 @@ final class Model {
   }
 
   func refresh() {
-    let newValues = Self.makeValues(
-      audioToolboxClient: audioToolboxClient,
-      brightnessClient: brightnessClient,
-    )
-    guard newValues != values else { return }
-    values = newValues
+    refreshTask?.cancel()
+    let displays = brightnessClient.displays()
+    let audioClient = audioToolboxClient
+    let brightnessClient = brightnessClient
+
+    refreshTask = Task { [weak self] in
+      let newValues = await Self.fetchValues(
+        audioToolboxClient: audioClient,
+        brightnessClient: brightnessClient,
+        displays: displays,
+      )
+      guard !Task.isCancelled, let self else { return }
+      guard newValues != self.values else { return }
+      self.values = newValues
+    }
+  }
+
+  func refreshNow() async {
+    refresh()
+    await refreshTask?.value
   }
 
   // MARK: Private
 
   private let audioToolboxClient: AudioToolboxClient
   private let brightnessClient: BrightnessClient
-  private var stopObservingOutputDevices: () -> Void = {}
-  private var stopObservingDisplays: () -> Void = {}
+  private var stopObservingOutputDevices: @MainActor () -> Void = {}
+  private var stopObservingDisplays: @MainActor () -> Void = {}
+  private var refreshTask: Task<Void, Never>?
 
-  private static func makeValues(
+  @concurrent
+  private static func fetchValues(
     audioToolboxClient: AudioToolboxClient,
     brightnessClient: BrightnessClient,
+    displays: [BrightnessClient.Display],
+  ) async -> [AdjustableMetric] {
+    makeValues(
+      audioToolboxClient: audioToolboxClient,
+      brightnessClient: brightnessClient,
+      displays: displays,
+    )
+  }
+
+  private nonisolated static func makeValues(
+    audioToolboxClient: AudioToolboxClient,
+    brightnessClient: BrightnessClient,
+    displays: [BrightnessClient.Display],
   ) -> [AdjustableMetric] {
     let outputMetrics = audioToolboxClient.outputDevices().map { device in
       AdjustableMetric(
@@ -91,11 +123,12 @@ final class Model {
         isMuted: audioToolboxClient.isMuted(device.id),
       )
     }
-    let displayMetrics = brightnessClient.displays().map { display in
-      AdjustableMetric(
+    let displayMetrics = displays.compactMap { display -> AdjustableMetric? in
+      guard let brightness = brightnessClient.getBrightness(display.id) else { return nil }
+      return AdjustableMetric(
         kind: .displayDevice(display.id),
         deviceName: display.name,
-        currentValue: brightnessClient.getBrightness(display.id),
+        currentValue: brightness,
       )
     }
     return outputMetrics + displayMetrics

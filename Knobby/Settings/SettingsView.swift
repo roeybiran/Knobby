@@ -6,8 +6,9 @@ struct SettingsView: View {
 
   // MARK: Lifecycle
 
-  init(statusItem: NSStatusItem) {
+  init(statusItem: NSStatusItem, window: NSWindow? = nil) {
     self.statusItem = statusItem
+    self.window = window
     _launchesAtLogin = State(initialValue: SMAppService.mainApp.status == .enabled)
     _showsMenuBarExtra = State(initialValue: statusItem.isVisible)
   }
@@ -15,6 +16,7 @@ struct SettingsView: View {
   // MARK: Internal
 
   let statusItem: NSStatusItem
+  let window: NSWindow?
 
   var body: some View {
     Form {
@@ -34,7 +36,7 @@ struct SettingsView: View {
     .formStyle(.grouped)
     // Both settings can change behind our back: the login item in System Settings,
     // the menu bar extra by dragging it out of the menu bar.
-    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification, object: window)) { _ in
       syncWithSystem()
     }
     .alert(
@@ -77,5 +79,5 @@ struct SettingsView: View {
 }
 
 #Preview {
-  SettingsView(statusItem: .init())
+  SettingsView(statusItem: NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
 }
