@@ -11,7 +11,7 @@ import Testing
 struct ModelTests {
 
   @Test("Initializes audio devices and filters unsupported displays")
-  func initialValues() {
+  func initialControls() {
     let model = Model(
       audioToolboxClient: .init(
         outputDevices: { [.init(id: 1, name: "Speakers")] },
@@ -34,9 +34,9 @@ struct ModelTests {
       ),
     )
 
-    #expect(model.values == [
-      AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.4, isMuted: true),
-      AdjustableMetric(kind: .displayDevice(10), deviceName: "Built-in Display", currentValue: 0.75),
+    #expect(model.controls == [
+      DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.4, isMuted: true),
+      DeviceControl(kind: .display(10), deviceName: "Built-in Display", currentValue: 0.75),
     ])
   }
 
@@ -62,24 +62,24 @@ struct ModelTests {
       ),
     )
 
-    model.increase(.outputDevice(1))
-    #expect(model.values[0].currentValue == 1)
-    #expect(model.values[0].isMuted == false)
+    model.increase(.audioOutput(1))
+    #expect(model.controls[0].currentValue == 1)
+    #expect(model.controls[0].isMuted == false)
 
-    model.minimize(.outputDevice(1))
-    #expect(model.values[0].currentValue == 0)
+    model.minimize(.audioOutput(1))
+    #expect(model.controls[0].currentValue == 0)
 
-    model.decrease(.displayDevice(10))
-    #expect(model.values[1].currentValue == 0)
+    model.decrease(.display(10))
+    #expect(model.controls[1].currentValue == 0)
 
-    model.maximize(.displayDevice(10))
-    #expect(model.values[1].currentValue == 1)
+    model.maximize(.display(10))
+    #expect(model.controls[1].currentValue == 1)
 
-    model.setValue(kind: .displayDevice(10), value: 2.5)
-    #expect(model.values[1].currentValue == 1)
+    model.setValue(kind: .display(10), value: 2.5)
+    #expect(model.controls[1].currentValue == 1)
 
-    model.setValue(kind: .displayDevice(10), value: -0.5)
-    #expect(model.values[1].currentValue == 0)
+    model.setValue(kind: .display(10), value: -0.5)
+    #expect(model.controls[1].currentValue == 0)
 
     let volumes = recordedVolumes.withLock { $0 }
     #expect(volumes.count == 2)
@@ -112,17 +112,17 @@ struct ModelTests {
       ),
     )
 
-    model.toggleMute(.outputDevice(1))
-    #expect(model.values[0].isMuted == true)
-    #expect(model.values[0].currentValue == 0.6)
+    model.toggleMute(.audioOutput(1))
+    #expect(model.controls[0].isMuted == true)
+    #expect(model.controls[0].currentValue == 0.6)
 
-    model.toggleMute(.outputDevice(1))
-    #expect(model.values[0].isMuted == false)
-    #expect(model.values[0].currentValue == 0.6)
+    model.toggleMute(.audioOutput(1))
+    #expect(model.controls[0].isMuted == false)
+    #expect(model.controls[0].currentValue == 0.6)
 
     // Toggling mute on a display is a no-op.
-    model.toggleMute(.displayDevice(10))
-    #expect(model.values[1].isMuted == false)
+    model.toggleMute(.display(10))
+    #expect(model.controls[1].isMuted == false)
 
     let mutes = recordedMutes.withLock { $0 }
     #expect(mutes.count == 2)
@@ -159,20 +159,20 @@ struct ModelTests {
 
     await model.refreshNow()
 
-    #expect(model.values == [
-      AdjustableMetric(kind: .outputDevice(1), deviceName: "Headphones", currentValue: 0.25, isMuted: true),
-      AdjustableMetric(kind: .displayDevice(10), deviceName: "Display", currentValue: 0.8),
+    #expect(model.controls == [
+      DeviceControl(kind: .audioOutput(1), deviceName: "Headphones", currentValue: 0.25, isMuted: true),
+      DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.8),
     ])
   }
 
-  @Test("AdjustableMetric symbols, formatted values, and accessibility descriptions")
-  func metricPresentation() {
-    let low = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.2, isMuted: false)
-    let mid = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.5, isMuted: false)
-    let high = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.85, isMuted: false)
-    let muted = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.5, isMuted: true)
-    let dimDisplay = AdjustableMetric(kind: .displayDevice(1), deviceName: "Display", currentValue: 0.3)
-    let brightDisplay = AdjustableMetric(kind: .displayDevice(1), deviceName: "Display", currentValue: 0.75)
+  @Test("DeviceControl symbols, formatted values, and accessibility descriptions")
+  func controlPresentation() {
+    let low = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.2, isMuted: false)
+    let mid = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.5, isMuted: false)
+    let high = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.85, isMuted: false)
+    let muted = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.5, isMuted: true)
+    let dimDisplay = DeviceControl(kind: .display(1), deviceName: "Display", currentValue: 0.3)
+    let brightDisplay = DeviceControl(kind: .display(1), deviceName: "Display", currentValue: 0.75)
 
     #expect(low.imageName == "speaker.wave.1.fill")
     #expect(mid.imageName == "speaker.wave.2.fill")

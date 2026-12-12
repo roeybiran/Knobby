@@ -1,8 +1,5 @@
 import AppKit
-import Darwin
 import Foundation
-
-// MARK: - BrightnessClient
 
 nonisolated struct BrightnessClient: Sendable {
   struct Display: Identifiable, Hashable, Sendable {
@@ -48,27 +45,4 @@ nonisolated struct BrightnessClient: Sendable {
   var getBrightness: @Sendable (_ displayID: CGDirectDisplayID) -> Float?
   var setBrightness: @Sendable (_ displayID: CGDirectDisplayID, _ value: Float) -> Void
   var observeDisplays: @MainActor @Sendable (@escaping @Sendable () -> Void) -> @MainActor () -> Void
-
-}
-
-// MARK: - DisplayServices
-
-private nonisolated enum DisplayServices {
-  typealias GetBrightnessFunc = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
-  typealias SetBrightnessFunc = @convention(c) (CGDirectDisplayID, Float) -> Int32
-
-  private nonisolated(unsafe) static let handle: UnsafeMutableRawPointer? = dlopen(
-    "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
-    RTLD_LAZY,
-  )
-
-  static let getBrightness: GetBrightnessFunc? = {
-    guard let handle, let sym = dlsym(handle, "DisplayServicesGetBrightness") else { return nil }
-    return unsafeBitCast(sym, to: GetBrightnessFunc.self)
-  }()
-
-  static let setBrightness: SetBrightnessFunc? = {
-    guard let handle, let sym = dlsym(handle, "DisplayServicesSetBrightness") else { return nil }
-    return unsafeBitCast(sym, to: SetBrightnessFunc.self)
-  }()
 }

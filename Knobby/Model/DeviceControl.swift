@@ -2,10 +2,10 @@ import AudioToolbox
 import CoreGraphics
 import Foundation
 
-nonisolated struct AdjustableMetric: Identifiable, Hashable, Sendable {
+nonisolated struct DeviceControl: Identifiable, Hashable, Sendable {
   enum Kind: Hashable, Sendable {
-    case outputDevice(AudioDeviceID)
-    case displayDevice(CGDirectDisplayID)
+    case audioOutput(AudioDeviceID)
+    case display(CGDirectDisplayID)
   }
 
   let kind: Kind
@@ -17,9 +17,14 @@ nonisolated struct AdjustableMetric: Identifiable, Hashable, Sendable {
     kind
   }
 
+  var isAudio: Bool {
+    if case .audioOutput = kind { return true }
+    return false
+  }
+
   var imageName: String {
     switch kind {
-    case .outputDevice:
+    case .audioOutput:
       if isMuted || currentValue <= .zero {
         "speaker.slash.fill"
       } else if currentValue < 0.34 {
@@ -29,25 +34,25 @@ nonisolated struct AdjustableMetric: Identifiable, Hashable, Sendable {
       } else {
         "speaker.wave.3.fill"
       }
-    case .displayDevice:
+    case .display:
       currentValue < 0.5 ? "sun.min.fill" : "sun.max.fill"
     }
   }
 
   var formattedValue: String {
     switch kind {
-    case .outputDevice where isMuted:
+    case .audioOutput where isMuted:
       "Muted"
-    case .outputDevice, .displayDevice:
+    case .audioOutput, .display:
       "\(Int((currentValue * 100).rounded()))%"
     }
   }
 
   var imageAccessibilityDescription: String {
     switch kind {
-    case .outputDevice:
+    case .audioOutput:
       isMuted ? "Muted volume" : "Volume"
-    case .displayDevice:
+    case .display:
       "Brightness"
     }
   }

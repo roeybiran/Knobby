@@ -35,13 +35,7 @@
         },
       ],
     },
-    {
-      "kind": "folder",
-      "path": "KnobbyTests",
-      "target-membership": [
-        "KnobbyTests",
-      ],
-    },
+    { "kind": "folder", "path": "KnobbyTests", "target-membership": [ "KnobbyTests" ] },
     { "path": "README.md" },
     { "path": "<PRODUCTS>/KnobbyDEBUG.app", "id": "CC2F8C0A2DA4790600075E56", "type": "wrapper.application", "index": false },
     { "path": "<PRODUCTS>/KnobbyTests.xctest", "id": "CC18E8192A5DE0CE0074EB30", "type": "wrapper.cfbundle", "index": false },

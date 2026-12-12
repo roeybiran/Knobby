@@ -1,8 +1,16 @@
 import AppKit
 
-extension NSWindow {
-  static let main: NSPanel = {
-    let panel = Panel()
+final class HUDPanel: NSPanel {
+  override var canBecomeKey: Bool {
+    true
+  }
+
+  override var canBecomeMain: Bool {
+    true
+  }
+
+  static func makeMain() -> HUDPanel {
+    let panel = HUDPanel()
     panel.hidesOnDeactivate = false
     panel.identifier = .mainWindow
     panel.level = .screenSaver
@@ -22,17 +30,5 @@ extension NSWindow {
     panel.isMovableByWindowBackground = true
     #endif
     return panel
-  }()
-}
-
-// MARK: - Panel
-
-private final class Panel: NSPanel {
-  override var canBecomeKey: Bool {
-    true
-  }
-
-  override var canBecomeMain: Bool {
-    true
   }
 }

@@ -14,7 +14,7 @@ final class Model {
     self.audioToolboxClient = audioToolboxClient
     self.brightnessClient = brightnessClient
     let displays = brightnessClient.displays()
-    values = Self.makeValues(
+    controls = Self.makeControls(
       audioToolboxClient: audioToolboxClient,
       brightnessClient: brightnessClient,
       displays: displays,
@@ -39,40 +39,40 @@ final class Model {
 
   // MARK: Internal
 
-  private(set) var values: [AdjustableMetric]
+  private(set) var controls: [DeviceControl]
 
-  func increase(_ kind: AdjustableMetric.Kind) {
-    guard let index = values.firstIndex(where: { $0.id == kind }) else { return }
-    applyValue(values[index].currentValue + 0.1, at: index)
+  func increase(_ kind: DeviceControl.Kind) {
+    guard let index = controls.firstIndex(where: { $0.id == kind }) else { return }
+    applyValue(controls[index].currentValue + 0.1, at: index)
   }
 
-  func maximize(_ kind: AdjustableMetric.Kind) {
-    guard let index = values.firstIndex(where: { $0.id == kind }) else { return }
+  func maximize(_ kind: DeviceControl.Kind) {
+    guard let index = controls.firstIndex(where: { $0.id == kind }) else { return }
     applyValue(1, at: index)
   }
 
-  func minimize(_ kind: AdjustableMetric.Kind) {
-    guard let index = values.firstIndex(where: { $0.id == kind }) else { return }
+  func minimize(_ kind: DeviceControl.Kind) {
+    guard let index = controls.firstIndex(where: { $0.id == kind }) else { return }
     applyValue(.zero, at: index)
   }
 
-  func decrease(_ kind: AdjustableMetric.Kind) {
-    guard let index = values.firstIndex(where: { $0.id == kind }) else { return }
-    applyValue(values[index].currentValue - 0.1, at: index)
+  func decrease(_ kind: DeviceControl.Kind) {
+    guard let index = controls.firstIndex(where: { $0.id == kind }) else { return }
+    applyValue(controls[index].currentValue - 0.1, at: index)
   }
 
-  func setValue(kind: AdjustableMetric.Kind, value: Float) {
-    guard let index = values.firstIndex(where: { $0.id == kind }) else { return }
+  func setValue(kind: DeviceControl.Kind, value: Float) {
+    guard let index = controls.firstIndex(where: { $0.id == kind }) else { return }
     applyValue(value, at: index)
   }
 
-  func toggleMute(_ kind: AdjustableMetric.Kind) {
+  func toggleMute(_ kind: DeviceControl.Kind) {
     guard
-      case .outputDevice(let deviceID) = kind,
-      let index = values.firstIndex(where: { $0.id == kind })
+      case .audioOutput(let deviceID) = kind,
+      let index = controls.firstIndex(where: { $0.id == kind })
     else { return }
-    let nextMuted = !values[index].isMuted
-    values[index].isMuted = nextMuted
+    let nextMuted = !controls[index].isMuted
+    controls[index].isMuted = nextMuted
     audioToolboxClient.setMuted(deviceID, nextMuted)
   }
 
@@ -83,14 +83,14 @@ final class Model {
     let brightnessClient = brightnessClient
 
     refreshTask = Task { [weak self] in
-      let newValues = await Self.fetchValues(
+      let newControls = await Self.fetchControls(
         audioToolboxClient: audioClient,
         brightnessClient: brightnessClient,
         displays: displays,
       )
       guard !Task.isCancelled, let self else { return }
-      guard newValues != self.values else { return }
-      self.values = newValues
+      guard newControls != self.controls else { return }
+      self.controls = newControls
     }
   }
 
@@ -108,54 +108,54 @@ final class Model {
   private var refreshTask: Task<Void, Never>?
 
   @concurrent
-  private static func fetchValues(
+  private static func fetchControls(
     audioToolboxClient: AudioToolboxClient,
     brightnessClient: BrightnessClient,
     displays: [BrightnessClient.Display],
-  ) async -> [AdjustableMetric] {
-    makeValues(
+  ) async -> [DeviceControl] {
+    makeControls(
       audioToolboxClient: audioToolboxClient,
       brightnessClient: brightnessClient,
       displays: displays,
     )
   }
 
-  private nonisolated static func makeValues(
+  private nonisolated static func makeControls(
     audioToolboxClient: AudioToolboxClient,
     brightnessClient: BrightnessClient,
     displays: [BrightnessClient.Display],
-  ) -> [AdjustableMetric] {
-    let outputMetrics = audioToolboxClient.outputDevices().map { device in
-      AdjustableMetric(
-        kind: .outputDevice(device.id),
+  ) -> [DeviceControl] {
+    let audioControls = audioToolboxClient.outputDevices().map { device in
+      DeviceControl(
+        kind: .audioOutput(device.id),
         deviceName: device.name,
         currentValue: audioToolboxClient.getVolume(device.id),
         isMuted: audioToolboxClient.isMuted(device.id),
       )
     }
-    let displayMetrics = displays.compactMap { display -> AdjustableMetric? in
+    let displayControls = displays.compactMap { display -> DeviceControl? in
       guard let brightness = brightnessClient.getBrightness(display.id) else { return nil }
-      return AdjustableMetric(
-        kind: .displayDevice(display.id),
+      return DeviceControl(
+        kind: .display(display.id),
         deviceName: display.name,
         currentValue: brightness,
       )
     }
-    return outputMetrics + displayMetrics
+    return audioControls + displayControls
   }
 
   private func applyValue(_ value: Float, at index: Int) {
     let clampedValue = max(0, min(1, value))
-    values[index].currentValue = clampedValue
+    controls[index].currentValue = clampedValue
 
-    switch values[index].kind {
-    case .outputDevice(let deviceID):
+    switch controls[index].kind {
+    case .audioOutput(let deviceID):
       audioToolboxClient.setVolume(deviceID, clampedValue)
       // Setting a nonzero volume unmutes the device.
       if clampedValue > .zero {
-        values[index].isMuted = false
+        controls[index].isMuted = false
       }
-    case .displayDevice(let displayID):
+    case .display(let displayID):
       brightnessClient.setBrightness(displayID, clampedValue)
     }
   }
