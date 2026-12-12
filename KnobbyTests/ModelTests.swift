@@ -18,6 +18,7 @@ struct ModelTests {
         getVolume: { _ in 0.4 },
         setVolume: { _, _ in },
         isMuted: { _ in true },
+        setMuted: { _, _ in },
         observeOutputDevices: { _ in {} },
       ),
       brightnessClient: .init(
@@ -50,6 +51,7 @@ struct ModelTests {
         getVolume: { _ in 0.95 },
         setVolume: { id, vol in recordedVolumes.withLock { $0.append((id, vol)) } },
         isMuted: { _ in true },
+        setMuted: { _, _ in },
         observeOutputDevices: { _ in {} },
       ),
       brightnessClient: .init(
@@ -89,6 +91,45 @@ struct ModelTests {
     #expect(brightnesses.map { $0.1 } == [0, 1, 1, 0])
   }
 
+  @Test("toggleMute toggles audio mute state without changing saved volume")
+  func toggleMute() {
+    let recordedMutes = Mutex<[(AudioDeviceID, Bool)]>([])
+
+    let model = Model(
+      audioToolboxClient: .init(
+        outputDevices: { [.init(id: 1, name: "Speakers")] },
+        getVolume: { _ in 0.6 },
+        setVolume: { _, _ in },
+        isMuted: { _ in false },
+        setMuted: { id, muted in recordedMutes.withLock { $0.append((id, muted)) } },
+        observeOutputDevices: { _ in {} },
+      ),
+      brightnessClient: .init(
+        displays: { [.init(id: 10, name: "Display")] },
+        getBrightness: { _ in 0.5 },
+        setBrightness: { _, _ in },
+        observeDisplays: { _ in {} },
+      ),
+    )
+
+    model.toggleMute(.outputDevice(1))
+    #expect(model.values[0].isMuted == true)
+    #expect(model.values[0].currentValue == 0.6)
+
+    model.toggleMute(.outputDevice(1))
+    #expect(model.values[0].isMuted == false)
+    #expect(model.values[0].currentValue == 0.6)
+
+    // Toggling mute on a display is a no-op.
+    model.toggleMute(.displayDevice(10))
+    #expect(model.values[1].isMuted == false)
+
+    let mutes = recordedMutes.withLock { $0 }
+    #expect(mutes.count == 2)
+    #expect(mutes[0].0 == 1 && mutes[0].1 == true)
+    #expect(mutes[1].0 == 1 && mutes[1].1 == false)
+  }
+
   @Test("refreshNow updates external changes to volume, mute, name, and brightness")
   func refreshNow() async {
     let state = Mutex<(name: String, volume: Float, muted: Bool, brightness: Float)>(
@@ -101,6 +142,7 @@ struct ModelTests {
         getVolume: { _ in state.withLock { $0.volume } },
         setVolume: { _, _ in },
         isMuted: { _ in state.withLock { $0.muted } },
+        setMuted: { _, _ in },
         observeOutputDevices: { _ in {} },
       ),
       brightnessClient: .init(
@@ -123,18 +165,29 @@ struct ModelTests {
     ])
   }
 
-  @Test("AdjustableMetric symbols and accessibility descriptions")
+  @Test("AdjustableMetric symbols, formatted values, and accessibility descriptions")
   func metricPresentation() {
-    let unmuted = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.5, isMuted: false)
+    let low = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.2, isMuted: false)
+    let mid = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.5, isMuted: false)
+    let high = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.85, isMuted: false)
     let muted = AdjustableMetric(kind: .outputDevice(1), deviceName: "Speakers", currentValue: 0.5, isMuted: true)
-    let display = AdjustableMetric(kind: .displayDevice(1), deviceName: "Display", currentValue: 0.5)
+    let dimDisplay = AdjustableMetric(kind: .displayDevice(1), deviceName: "Display", currentValue: 0.3)
+    let brightDisplay = AdjustableMetric(kind: .displayDevice(1), deviceName: "Display", currentValue: 0.75)
 
-    #expect(unmuted.imageName == "speaker.wave.2.fill")
-    #expect(unmuted.imageAccessibilityDescription == "Volume")
+    #expect(low.imageName == "speaker.wave.1.fill")
+    #expect(mid.imageName == "speaker.wave.2.fill")
+    #expect(high.imageName == "speaker.wave.3.fill")
+    #expect(high.formattedValue == "85%")
+    #expect(mid.imageAccessibilityDescription == "Volume")
+
     #expect(muted.imageName == "speaker.slash.fill")
+    #expect(muted.formattedValue == "Muted")
     #expect(muted.imageAccessibilityDescription == "Muted volume")
-    #expect(display.imageName == "sun.max.fill")
-    #expect(display.imageAccessibilityDescription == "Brightness")
+
+    #expect(dimDisplay.imageName == "sun.min.fill")
+    #expect(brightDisplay.imageName == "sun.max.fill")
+    #expect(brightDisplay.formattedValue == "75%")
+    #expect(brightDisplay.imageAccessibilityDescription == "Brightness")
   }
 
 }

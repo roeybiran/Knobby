@@ -20,9 +20,26 @@ nonisolated struct AdjustableMetric: Identifiable, Hashable, Sendable {
   var imageName: String {
     switch kind {
     case .outputDevice:
-      isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+      if isMuted || currentValue <= .zero {
+        "speaker.slash.fill"
+      } else if currentValue < 0.34 {
+        "speaker.wave.1.fill"
+      } else if currentValue < 0.67 {
+        "speaker.wave.2.fill"
+      } else {
+        "speaker.wave.3.fill"
+      }
     case .displayDevice:
-      "sun.max.fill"
+      currentValue < 0.5 ? "sun.min.fill" : "sun.max.fill"
+    }
+  }
+
+  var formattedValue: String {
+    switch kind {
+    case .outputDevice where isMuted:
+      "Muted"
+    case .outputDevice, .displayDevice:
+      "\(Int((currentValue * 100).rounded()))%"
     }
   }
 

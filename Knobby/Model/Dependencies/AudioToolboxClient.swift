@@ -239,6 +239,31 @@ nonisolated struct AudioToolboxClient: Sendable {
 
       return isMuted != .zero
     },
+    setMuted: { deviceID, muted in
+      var muteAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyMute,
+        mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain,
+      )
+      guard AudioObjectHasProperty(deviceID, &muteAddress) else { return }
+
+      var isSettable = DarwinBoolean(false)
+      guard AudioObjectIsPropertySettable(deviceID, &muteAddress, &isSettable) == noErr else {
+        return
+      }
+      guard isSettable.boolValue else { return }
+
+      var isMuted: UInt32 = muted ? 1 : 0
+      let muteSize = UInt32(MemoryLayout.size(ofValue: isMuted))
+      _ = AudioObjectSetPropertyData(
+        deviceID,
+        &muteAddress,
+        0,
+        nil,
+        muteSize,
+        &isMuted,
+      )
+    },
     observeOutputDevices: { onChange in
       let queue = DispatchQueue.main
       let systemObject = AudioObjectID(kAudioObjectSystemObject)
@@ -274,6 +299,7 @@ nonisolated struct AudioToolboxClient: Sendable {
   var getVolume: @Sendable (_ deviceID: AudioDeviceID) -> Float
   var setVolume: @Sendable (_ deviceID: AudioDeviceID, _ volume: Float) -> Void
   var isMuted: @Sendable (_ deviceID: AudioDeviceID) -> Bool
+  var setMuted: @Sendable (_ deviceID: AudioDeviceID, _ muted: Bool) -> Void
   var observeOutputDevices: @MainActor @Sendable (@escaping @Sendable () -> Void) -> @MainActor () -> Void
 
 }

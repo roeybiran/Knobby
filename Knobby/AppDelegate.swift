@@ -65,14 +65,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let showScaleAnimation: CASpringAnimation = {
     let animation = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.3)
     animation.keyPath = "transform.scale"
-    animation.fromValue = CATransform3DMakeScale(0.001, 0.001, 1)
+    animation.fromValue = 0.001
+    animation.toValue = 1.0
     return animation
   }()
 
   private let hideScaleAnimation: CASpringAnimation = {
-    let animation = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.3)
+    let animation = CASpringAnimation(perceptualDuration: 0.25, bounce: 0)
     animation.keyPath = "transform.scale"
-    animation.toValue = CATransform3DMakeScale(0.001, 0.001, 1)
+    animation.fromValue = 1.0
+    animation.toValue = 0.001
+    animation.fillMode = .forwards
+    animation.isRemovedOnCompletion = false
     return animation
   }()
 
@@ -148,13 +152,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       targetLayer.add(hideScaleAnimation, forKey: "transformAnim")
     }
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.3
+      context.duration = 0.25
       mainWindow.animator().alphaValue = 0
     } completionHandler: { [weak self] in
       Task { @MainActor in
         // Knobby may have been shown again while the hide animation was running.
         guard let self, !self.isVisible else { return }
         self.mainWindow.orderOut(nil)
+        self.mainWindow.contentView?.layer?.removeAnimation(forKey: "transformAnim")
         self.mainWindow.alphaValue = 1
         NSApplication.shared.deactivate()
       }

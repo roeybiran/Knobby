@@ -66,6 +66,16 @@ final class Model {
     applyValue(value, at: index)
   }
 
+  func toggleMute(_ kind: AdjustableMetric.Kind) {
+    guard
+      case .outputDevice(let deviceID) = kind,
+      let index = values.firstIndex(where: { $0.id == kind })
+    else { return }
+    let nextMuted = !values[index].isMuted
+    values[index].isMuted = nextMuted
+    audioToolboxClient.setMuted(deviceID, nextMuted)
+  }
+
   func refresh() {
     refreshTask?.cancel()
     let displays = brightnessClient.displays()
