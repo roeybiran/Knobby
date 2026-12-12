@@ -1,4 +1,5 @@
 import Cocoa
+import ComposableArchitecture
 import KeyboardShortcuts
 import SwiftUI
 
@@ -12,27 +13,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSApplication.shared.setActivationPolicy(.accessory)
     NSApplication.shared.mainMenu = .mainMenu(settingsTarget: self)
 
-    mainWindow.contentViewController = ViewController(model: model) { [weak self] in
-      self?.dismissKnobby()
-    }
-    mainWindow.contentView?.wantsLayer = true
+    let hudView = KnobbyHUDView(
+      store: hudStore,
+      onToggle: { [weak self] in self?.toggleKnobby(nil) },
+      onOpenSettings: { [weak self] in self?.orderFrontSettingsWindow(nil) },
+      onQuit: { NSApplication.shared.terminate(nil) },
+    )
+    let hostingView = NSHostingView(rootView: hudView)
+    hostingView.wantsLayer = true
+    mainWindow.contentView = hostingView
     mainWindow.delegate = self
+    mainWindow.onKeyAction = { [weak self] action in
+      self?.handleKeyAction(action)
+    }
 
+    settingsStore.send(.syncedWithSystem(showsMenuBarExtra: statusItem.isVisible))
     let settingsView = NSHostingView(
-      rootView: SettingsView(statusItem: statusItem, window: settingsWindow).fixedSize()
+      rootView: SettingsView(store: settingsStore, statusItem: statusItem, window: settingsWindow).fixedSize()
     )
     settingsWindow.contentView = settingsView
 
     KeyboardShortcuts.onKeyDown(for: .toggleKnobby) { [weak self] in
       self?.toggleKnobby(nil)
     }
+
+    hudStore.send(.appeared)
   }
 
   func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
     true
   }
 
-  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+  func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
     showKnobby()
     NSApplication.shared.activate()
     return false
@@ -40,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc
   func toggleKnobby(_: Any?) {
-    if isVisible {
+    if hudStore.isVisible {
       dismissKnobby()
     } else {
       showKnobby()
@@ -58,9 +70,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private let mainWindow = NSWindow.main
   private let settingsWindow = NSWindow.settings
-  private let model = Model()
-  private var isVisible = false
-  private var refreshTimer: Timer?
+  private let hudStore = Store(initialState: KnobbyHUD.State()) {
+    KnobbyHUD()
+  }
+
+  private let settingsStore = Store(initialState: Settings.State()) {
+    Settings()
+  }
 
   private let showScaleAnimation: CASpringAnimation = {
     let animation = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.3)
@@ -91,16 +107,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return item
   }()
 
+  private func handleKeyAction(_ action: HUDKeyAction) {
+    switch action {
+    case .decrease:
+      hudStore.send(.decreaseKeyPressed)
+    case .dismiss:
+      dismissKnobby()
+    case .focusNext:
+      hudStore.send(.focusNextKeyPressed)
+    case .focusPrevious:
+      hudStore.send(.focusPreviousKeyPressed)
+    case .increase:
+      hudStore.send(.increaseKeyPressed)
+    case .maximize:
+      hudStore.send(.maximizeKeyPressed)
+    case .minimize:
+      hudStore.send(.minimizeKeyPressed)
+    case .toggleMute:
+      hudStore.send(.muteKeyPressed)
+    }
+  }
+
   private func showKnobby() {
     guard let frame = NSScreen.main?.frame else { return }
 
-    isVisible = true
-    model.refresh()
-    startRefreshing()
+    hudStore.send(.showRequested)
     mainWindow.setFrame(frame, display: true, animate: false)
     mainWindow.alphaValue = 0
     mainWindow.makeKeyAndOrderFront(nil)
-    mainWindow.makeFirstResponder(nil)
 
     if let targetView = mainWindow.contentView, let targetLayer = targetView.layer {
       targetLayer.anchorPoint = .init(x: 0.5, y: 1)
@@ -110,41 +144,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = 0.3
       mainWindow.animator().alphaValue = 1
-    } completionHandler: { [weak self] in
-      Task { @MainActor in
-        guard
-          let self,
-          self.isVisible,
-          let viewController = self.mainWindow.contentViewController as? ViewController,
-          let slider = viewController.firstSlider
-        else { return }
-
-        self.mainWindow.makeFirstResponder(slider)
-      }
     }
-  }
-
-  /// Volume, mute and brightness can change outside Knobby (media keys, Control Center),
-  /// and brightness has no public change notification, so poll while Knobby is on screen.
-  private func startRefreshing() {
-    refreshTimer?.invalidate()
-    let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-      Task { @MainActor in
-        // Don't fight a slider that is being dragged.
-        guard let self, self.isVisible, NSEvent.pressedMouseButtons == 0 else { return }
-        self.model.refresh()
-      }
-    }
-    RunLoop.main.add(timer, forMode: .common)
-    refreshTimer = timer
   }
 
   private func dismissKnobby() {
-    guard isVisible else { return }
-    isVisible = false
-    refreshTimer?.invalidate()
-    refreshTimer = nil
-    mainWindow.makeFirstResponder(nil)
+    guard hudStore.isVisible else { return }
+    hudStore.send(.dismissRequested)
 
     if let targetView = mainWindow.contentView, let targetLayer = targetView.layer {
       targetLayer.anchorPoint = .init(x: 0.5, y: 1)
@@ -157,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } completionHandler: { [weak self] in
       Task { @MainActor in
         // Knobby may have been shown again while the hide animation was running.
-        guard let self, !self.isVisible else { return }
+        guard let self, !self.hudStore.isVisible else { return }
         self.mainWindow.orderOut(nil)
         self.mainWindow.contentView?.layer?.removeAnimation(forKey: "transformAnim")
         self.mainWindow.alphaValue = 1
@@ -172,10 +177,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSWindowDelegate {
   func windowDidBecomeKey(_: Notification) {
-    isVisible = true
-    if refreshTimer == nil {
-      model.refresh()
-      startRefreshing()
+    if !hudStore.isVisible {
+      hudStore.send(.showRequested)
     }
   }
 
