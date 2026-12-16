@@ -13,6 +13,12 @@
   "packages": [
     {
       "kind": "remote",
+      "repository": "https://github.com/pointfreeco/swift-composable-architecture",
+      "version": {
+        "up-to-next-major-version": "1.26.2",
+      },
+    }, {
+      "kind": "remote",
       "repository": "https://github.com/roeybiran/RBKit",
       "version": {
         "branch": "main",
@@ -63,6 +69,10 @@
         }, {
           "package": "RBKit",
           "product-name": "RBMenuBarApp",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "swift-composable-architecture",
+          "product-name": "ComposableArchitecture",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

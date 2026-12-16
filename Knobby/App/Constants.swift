@@ -7,20 +7,19 @@ let appName = "Knobby"
 extension CGFloat {
   static let KNOBBY_WIDTH = Self(300)
 
-  static let HUD_CORNER_RADIUS = Self(24)
-  static let HUD_NOTCH_EXTRA_TOP_PADDING = Self(10)
-  static let HUD_TOP_PADDING = Self(14)
-  static let HUD_BOTTOM_PADDING = Self(14)
-  static let HUD_HORIZONTAL_PADDING = Self(10)
-  static let HUD_COLUMN_SPACING = Self(10)
-  static let HUD_ROW_SPACING = Self(6)
-  static let HUD_DIVIDER_WIDTH = Self(1)
-  static let HUD_DIVIDER_BOTTOM_PADDING = Self(4)
-  static let HUD_HEADER_BOTTOM_PADDING = Self(2)
-  static let HUD_MENU_BUTTON_SIZE = Self(24)
-  static let HUD_MENU_BUTTON_TRAILING_PADDING = Self(8)
-  static let HUD_MENU_BUTTON_TOP_OFFSET = Self(7)
-  static let HUD_MENU_POPUP_OFFSET = Self(4)
+  static let CONTROLS_CORNER_RADIUS = Self(24)
+  static let CONTROLS_TOP_PADDING = Self(14)
+  static let CONTROLS_BOTTOM_PADDING = Self(14)
+  static let CONTROLS_HORIZONTAL_PADDING = Self(10)
+  static let CONTROLS_COLUMN_SPACING = Self(10)
+  static let CONTROLS_ROW_SPACING = Self(6)
+  static let CONTROLS_DIVIDER_WIDTH = Self(1)
+  static let CONTROLS_DIVIDER_BOTTOM_PADDING = Self(4)
+  static let CONTROLS_HEADER_BOTTOM_PADDING = Self(2)
+  static let CONTROLS_MENU_BUTTON_SIZE = Self(24)
+  static let CONTROLS_MENU_BUTTON_TRAILING_PADDING = Self(8)
+  static let CONTROLS_MENU_BUTTON_TOP_OFFSET = Self(7)
+  static let CONTROLS_MENU_POPUP_OFFSET = Self(4)
 
   static let ROW_CORNER_RADIUS = Self(12)
   static let ROW_HORIZONTAL_PADDING = Self(10)
@@ -32,9 +31,9 @@ extension CGFloat {
 }
 
 extension NSColor {
-  static let HUD_BACKGROUND = NSColor.black
-  static let HUD_HEADER_TEXT = NSColor.tertiaryLabelColor
-  static let HUD_MENU_BUTTON_TINT = NSColor.secondaryLabelColor
+  static let CONTROLS_BACKGROUND = NSColor.black
+  static let CONTROLS_HEADER_TEXT = NSColor.tertiaryLabelColor
+  static let CONTROLS_MENU_BUTTON_TINT = NSColor.secondaryLabelColor
 
   static let ROW_FOCUSED_BACKGROUND = NSColor.systemFill
   static let ROW_UNFOCUSED_BACKGROUND = NSColor.clear

@@ -1,4 +1,5 @@
 import Cocoa
+import ComposableArchitecture
 import RBKit
 import RBMenuBarApp
 import SwiftUI
@@ -25,37 +26,32 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     super.applicationDidFinishLaunching(notification)
-
-    hotKeyManager.start()
-    HotKeyMigration.migrate(userDefaults: .standard, hotKeyManager: hotKeyManager)
-
-    hotKeyTask = Task { [weak self, hotKeyManager] in
-      for await event in hotKeyManager.presses(.toggleKnobby) where event == .keyDown {
-        self?.toggleKnobby(nil)
-      }
-    }
+    controlsWindowController = ControlsWindowController(store: store)
+    store.send(.appLaunched)
+    HotKeyMigration.migrate(userDefaults: .standard, hotKeyManager: .liveValue)
   }
 
   func applicationWillTerminate(_: Notification) {
-    hotKeyTask?.cancel()
-    hotKeyManager.stop()
+    store.send(.appWillTerminate)
   }
 
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-    hudWindowController.show()
+    store.send(.showRequested)
     NSApplication.shared.activate()
     return false
   }
 
   @objc
   func toggleKnobby(_: Any?) {
-    hudWindowController.toggle()
+    store.send(.toggleRequested)
   }
 
   // MARK: Private
 
-  private let hudWindowController = HUDWindowController(model: Model())
-  private let hotKeyManager = HotKeyManagerClient.liveValue
-  private var hotKeyTask: Task<Void, Never>?
+  private let store = Store(initialState: ControlsFeature.State()) {
+    ControlsFeature()
+  }
+
+  private var controlsWindowController: ControlsWindowController?
 
 }
