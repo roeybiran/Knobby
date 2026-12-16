@@ -65,7 +65,7 @@ final class ControlsWindowController: NSObject {
   }()
 
   private func performShow() {
-    let preferredFrame = RBAgentWindowManagerClient.liveValue.getPreferredScreen()?.frame
+    let preferredFrame = store.targetScreenFrame
     let targetScreen = preferredFrame.flatMap { frame in
       NSScreen.screens.first { $0.frame == frame }
     } ?? NSScreen.main
@@ -130,6 +130,6 @@ final class ControlsWindowController: NSObject {
 
 extension ControlsWindowController: NSWindowDelegate {
   func windowDidResignKey(_: Notification) {
-    store.send(.dismissRequested)
+    store.send(.windowResignedKey)
   }
 }

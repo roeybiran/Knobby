@@ -14,7 +14,6 @@ struct ControlsFeatureTests {
 
   @Test("appLaunched starts hotKeyManager, responds to keyDown presses, and stops on terminate")
   func hotKeyLifecycle() async {
-    let clock = TestClock()
     let (pressStream, pressContinuation) = AsyncStream<EventType>.makeStream()
     let started = Mutex(false)
     let stopped = Mutex(false)
@@ -22,13 +21,14 @@ struct ControlsFeatureTests {
     let store = TestStore(initialState: ControlsFeature.State()) {
       ControlsFeature()
     } withDependencies: {
-      $0.continuousClock = clock
       $0.audioObjectClient = .mock()
       $0.displayScreenClient.screens = { [] }
       $0.displayScreenClient.screenParameterChanges = { .never }
+      $0.displayServicesClient.brightnessChanges = { _ in .never }
       $0.hotKeyManagerClient.start = { started.withLock { $0 = true } }
       $0.hotKeyManagerClient.stop = { stopped.withLock { $0 = true } }
       $0.hotKeyManagerClient.presses = { _ in pressStream }
+      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
     }
 
     await store.send(.appLaunched)
@@ -49,10 +49,11 @@ struct ControlsFeatureTests {
     }
 
     await store.send(.appWillTerminate)
+    await store.finish()
     #expect(stopped.withLock { $0 })
   }
 
-  @Test("Adjustments clamp values, unmute on nonzero volume, and toggle mute")
+  @Test("Keyboard and slider adjustments clamp values, track focus, unmute on nonzero volume, and toggle mute")
   func adjustmentsAndMute() async {
     let volumes = Mutex<[(AudioDeviceID, Float)]>([])
     let mutes = Mutex<[(AudioDeviceID, Bool)]>([])
@@ -62,7 +63,7 @@ struct ControlsFeatureTests {
     let display = DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.05)
 
     let store = TestStore(
-      initialState: ControlsFeature.State(controls: [speaker, display])
+      initialState: ControlsFeature.State(controls: [speaker, display], focusedKind: speaker.id)
     ) {
       ControlsFeature()
     } withDependencies: {
@@ -75,30 +76,34 @@ struct ControlsFeatureTests {
       }
     }
 
-    await store.send(.increase(speaker.id)) {
+    await store.send(.increaseKeyPressed) {
       $0.controls[id: speaker.id]?.currentValue = 1
       $0.controls[id: speaker.id]?.isMuted = false
     }
 
-    await store.send(.muteToggled(speaker.id)) {
+    await store.send(.muteKeyPressed) {
       $0.controls[id: speaker.id]?.isMuted = true
     }
 
-    await store.send(.minimize(speaker.id)) {
+    await store.send(.minimizeKeyPressed) {
       $0.controls[id: speaker.id]?.currentValue = 0
     }
 
-    await store.send(.decrease(display.id)) {
+    await store.send(.focusChanged(display.id)) {
+      $0.focusedKind = display.id
+    }
+
+    await store.send(.decreaseKeyPressed) {
       $0.controls[id: display.id]?.currentValue = 0
     }
 
-    await store.send(.maximize(display.id)) {
+    await store.send(.maximizeKeyPressed) {
       $0.controls[id: display.id]?.currentValue = 1
     }
 
-    await store.send(.valueChanged(display.id, 2.5))
+    await store.send(.sliderChanged(display.id, 2.5))
 
-    await store.send(.valueChanged(display.id, -0.5)) {
+    await store.send(.sliderChanged(display.id, -0.5)) {
       $0.controls[id: display.id]?.currentValue = 0
     }
 
@@ -107,18 +112,21 @@ struct ControlsFeatureTests {
     #expect(brightnesses.withLock { $0.map(\.1) } == [0, 1, 1, 0])
   }
 
-  @Test("showRequested polls via continuousClock and cancels on dismiss")
-  func pollingLifecycle() async {
-    let clock = TestClock()
+  @Test("showRequested subscribes to brightness push notifications and cancels on dismiss")
+  func pushNotificationLifecycle() async {
     let brightness = Mutex<Float>(0.5)
+    let (brightnessStream, brightnessContinuation) = AsyncStream<Void>.makeStream()
 
     let store = TestStore(initialState: ControlsFeature.State()) {
       ControlsFeature()
     } withDependencies: {
-      $0.continuousClock = clock
       $0.audioObjectClient = .mock()
       $0.displayScreenClient.screens = { [.init(id: 10, name: "Display")] }
       $0.displayServicesClient.getBrightness = { _ in brightness.withLock { $0 } }
+      $0.displayServicesClient.brightnessChanges = { ids in
+        ids == [10] ? brightnessStream : .never
+      }
+      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
     }
 
     await store.send(.showRequested) {
@@ -128,11 +136,12 @@ struct ControlsFeatureTests {
       $0.controls = [
         DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.5),
       ]
+      $0.focusedKind = .display(10)
     }
 
     brightness.withLock { $0 = 0.75 }
-    await clock.advance(by: .milliseconds(500))
-    await store.receive(\.pollingTicked)
+    brightnessContinuation.yield()
+    await store.receive(\.refreshRequested)
     await store.receive(\.controlsLoaded) {
       $0.controls[id: .display(10)]?.currentValue = 0.75
     }
@@ -140,6 +149,44 @@ struct ControlsFeatureTests {
     await store.send(.dismissRequested) {
       $0.isVisible = false
     }
+    await store.finish()
+  }
+
+  @Test("ControlsViewController updates slider floatValue when store state changes from empty")
+  func viewControllerUpdatesSliderOnStoreMutation() async throws {
+    let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.4)
+    let display = DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.6)
+    let store = Store(initialState: ControlsFeature.State()) {
+      ControlsFeature()
+    } withDependencies: {
+      $0.audioObjectClient = .mock()
+      $0.displayServicesClient.setBrightness = { _, _ in }
+    }
+
+    let vc = ControlsViewController(store: store)
+    vc.loadViewIfNeeded()
+
+    #expect(vc.firstSlider == nil)
+
+    store.send(.controlsLoaded([speaker, display]))
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(vc.firstSlider?.floatValue == 0.4)
+
+    store.send(.increaseKeyPressed)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(vc.firstSlider?.floatValue == 0.5)
+
+    store.send(.increaseKeyPressed)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(vc.firstSlider?.floatValue == 0.6)
+
+    let slider = try #require(vc.firstSlider)
+    slider.floatValue = 0.85
+    slider.sendAction(slider.action, to: slider.target)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(store.controls[id: speaker.id]?.currentValue == 0.85)
+    #expect(slider.floatValue == 0.85)
   }
 
   @Test("DeviceControl symbols, formatted values, and accessibility descriptions")
@@ -204,6 +251,7 @@ private extension AudioObjectClient {
         return noErr
       },
       outputDeviceChanges: { .never },
+      volumeAndMuteChanges: { _ in .never },
     )
   }
 }

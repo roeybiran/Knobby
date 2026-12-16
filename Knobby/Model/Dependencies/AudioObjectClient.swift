@@ -44,6 +44,7 @@ nonisolated struct AudioObjectClient: Sendable {
   ) -> OSStatus = { _, _, _, _ in kAudioHardwareUnspecifiedError }
 
   var outputDeviceChanges: @Sendable () -> AsyncStream<Void> = { .never }
+  var volumeAndMuteChanges: @Sendable (_ deviceIDs: [AudioDeviceID]) -> AsyncStream<Void> = { _ in .never }
 
   // MARK: Domain helpers built on raw CoreAudio primitives
 
@@ -247,6 +248,42 @@ extension AudioObjectClient: DependencyKey {
             var defaultAddr = defaultAddrCopy
             AudioObjectRemovePropertyListenerBlock(systemObject, &devicesAddr, queue, listenerBox)
             AudioObjectRemovePropertyListenerBlock(systemObject, &defaultAddr, queue, listenerBox)
+          }
+        }
+      },
+      volumeAndMuteChanges: { deviceIDs in
+        guard !deviceIDs.isEmpty else { return .never }
+        return AsyncStream { continuation in
+          let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-level-listener")
+          var volumeAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain,
+          )
+          var muteAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain,
+          )
+          let listener: AudioObjectPropertyListenerBlock = { _, _ in
+            continuation.yield()
+          }
+
+          for deviceID in deviceIDs {
+            AudioObjectAddPropertyListenerBlock(deviceID, &volumeAddress, queue, listener)
+            AudioObjectAddPropertyListenerBlock(deviceID, &muteAddress, queue, listener)
+          }
+
+          let volumeAddrCopy = volumeAddress
+          let muteAddrCopy = muteAddress
+          nonisolated(unsafe) let listenerBox = listener
+          continuation.onTermination = { _ in
+            var volumeAddr = volumeAddrCopy
+            var muteAddr = muteAddrCopy
+            for deviceID in deviceIDs {
+              AudioObjectRemovePropertyListenerBlock(deviceID, &volumeAddr, queue, listenerBox)
+              AudioObjectRemovePropertyListenerBlock(deviceID, &muteAddr, queue, listenerBox)
+            }
           }
         }
       },

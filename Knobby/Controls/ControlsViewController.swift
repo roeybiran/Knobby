@@ -75,7 +75,12 @@ final class ControlsViewController: NSViewController {
 
     observeToken = observe { [weak self] in
       guard let self else { return }
-      render(controls: Array(store.controls))
+      render(
+        controls: Array(store.controls),
+        audioControls: store.audioControls,
+        displayControls: store.displayControls,
+        focusedKind: store.effectiveFocusedKind,
+      )
       restoreFocusIfNeeded()
     }
   }
@@ -83,7 +88,7 @@ final class ControlsViewController: NSViewController {
   override func viewDidAppear() {
     super.viewDidAppear()
     observeFirstResponder()
-    updateFocusedRow()
+    syncFocusFromResponder()
   }
 
   override func keyDown(with event: NSEvent) {
@@ -93,48 +98,18 @@ final class ControlsViewController: NSViewController {
     }
     switch Int(event.keyCode) {
     case kVK_ANSI_H:
-      decrease(nil)
+      store.send(.decreaseKeyPressed)
     case kVK_ANSI_J:
-      minimize(nil)
+      store.send(.minimizeKeyPressed)
     case kVK_ANSI_K:
-      maximize(nil)
+      store.send(.maximizeKeyPressed)
     case kVK_ANSI_L:
-      increase(nil)
+      store.send(.increaseKeyPressed)
     case kVK_ANSI_M:
-      toggleMute(nil)
+      store.send(.muteKeyPressed)
     default:
       super.keyDown(with: event)
     }
-  }
-
-  @IBAction
-  func increase(_: Any?) {
-    guard let kind = focusedKind else { return }
-    store.send(.increase(kind))
-  }
-
-  @IBAction
-  func decrease(_: Any?) {
-    guard let kind = focusedKind else { return }
-    store.send(.decrease(kind))
-  }
-
-  @IBAction
-  func minimize(_: Any?) {
-    guard let kind = focusedKind else { return }
-    store.send(.minimize(kind))
-  }
-
-  @IBAction
-  func maximize(_: Any?) {
-    guard let kind = focusedKind else { return }
-    store.send(.maximize(kind))
-  }
-
-  @IBAction
-  func toggleMute(_: Any?) {
-    guard let kind = focusedKind else { return }
-    store.send(.muteToggled(kind))
   }
 
   @objc
@@ -144,7 +119,7 @@ final class ControlsViewController: NSViewController {
   }
 
   override func cancelOperation(_: Any?) {
-    store.send(.dismissRequested)
+    store.send(.cancelPressed)
   }
 
   func animateControlsIn() {
@@ -302,11 +277,6 @@ final class ControlsViewController: NSViewController {
   private var contentTopConstraint: NSLayoutConstraint?
   private var controlsAnimationID = 0
 
-  private var focusedKind: DeviceControl.Kind? {
-    guard let slider = (view.window?.firstResponder as? NSSlider) ?? firstSlider else { return nil }
-    return kindsBySliderIdentifier[ObjectIdentifier(slider)]
-  }
-
   private func attachControlsBlurFilter(radius: CGFloat) {
     if let existing = contentContainer.contentFilters.first(where: { $0.name == Self.controlsBlurFilterName }) {
       existing.setValue(radius, forKey: kCIInputRadiusKey)
@@ -323,8 +293,16 @@ final class ControlsViewController: NSViewController {
     guard firstResponderObservation == nil, let window = view.window else { return }
     firstResponderObservation = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
       Task { @MainActor [weak self] in
-        self?.updateFocusedRow()
+        self?.syncFocusFromResponder()
       }
+    }
+  }
+
+  private func syncFocusFromResponder() {
+    guard let slider = view.window?.firstResponder as? NSSlider else { return }
+    let kind = kindsBySliderIdentifier[ObjectIdentifier(slider)]
+    if kind != store.focusedKind {
+      store.send(.focusChanged(kind))
     }
   }
 
@@ -335,20 +313,16 @@ final class ControlsViewController: NSViewController {
     if window.isKeyWindow, !(window.firstResponder is NSSlider), let firstSlider {
       window.makeFirstResponder(firstSlider)
     }
-    updateFocusedRow()
   }
 
-  private func updateFocusedRow() {
-    let activeKind = focusedKind
-    for control in store.controls {
-      rowsByKind[control.id]?.configure(control: control, isFocused: control.id == activeKind)
-    }
-  }
-
-  private func render(controls: [DeviceControl]) {
-    let activeKind = focusedKind
+  private func render(
+    controls: [DeviceControl],
+    audioControls: [DeviceControl],
+    displayControls: [DeviceControl],
+    focusedKind: DeviceControl.Kind?,
+  ) {
     for control in controls {
-      rowsByKind[control.id]?.configure(control: control, isFocused: control.id == activeKind)
+      rowsByKind[control.id]?.configure(control: control, isFocused: control.id == focusedKind)
     }
 
     let controlKinds = controls.map(\.id)
@@ -363,15 +337,11 @@ final class ControlsViewController: NSViewController {
       arrangedSubview.removeFromSuperview()
     }
 
-    let audioControls = controls.filter(\.isAudio)
-    let displayControls = controls.filter { !$0.isAudio }
-
     let columnWidth: CGFloat = .KNOBBY_WIDTH - .CONTROLS_HORIZONTAL_PADDING * 2
-    let focusedTarget = activeKind ?? controls.first?.id
 
     if !audioControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(title: "Volume", controls: audioControls, width: columnWidth, focusedKind: focusedTarget)
+        makeColumn(title: "Volume", controls: audioControls, width: columnWidth, focusedKind: focusedKind)
       )
     }
 
@@ -388,7 +358,7 @@ final class ControlsViewController: NSViewController {
 
     if !displayControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(title: "Brightness", controls: displayControls, width: columnWidth, focusedKind: focusedTarget)
+        makeColumn(title: "Brightness", controls: displayControls, width: columnWidth, focusedKind: focusedKind)
       )
     }
   }
@@ -424,20 +394,14 @@ final class ControlsViewController: NSViewController {
 
     for control in controls {
       let controlID = control.id
-      let valueBinding = UIBinding<Float>(
-        get: { [store] in
-          store.controls[id: controlID]?.currentValue ?? 0
-        },
-        set: { [store] newValue in
-          store.send(.valueChanged(controlID, newValue))
-        },
-      )
       let row = ControlRowView(
         control: control,
         width: width,
-        valueBinding: valueBinding,
+        onSliderChange: { [store] newValue in
+          store.send(.sliderChanged(controlID, newValue))
+        },
         onMuteTap: { [store] in
-          store.send(.muteToggled(controlID))
+          store.send(.muteButtonTapped(controlID))
         },
       )
       row.configure(control: control, isFocused: control.id == focusedKind)

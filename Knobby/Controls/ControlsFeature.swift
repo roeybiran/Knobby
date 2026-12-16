@@ -1,4 +1,6 @@
+import AudioToolbox
 import ComposableArchitecture
+import CoreGraphics
 import Foundation
 import RBKit
 
@@ -7,7 +9,9 @@ struct ControlsFeature {
   @ObservableState
   struct State: Equatable {
     var controls: IdentifiedArrayOf<DeviceControl> = []
+    var focusedKind: DeviceControl.Kind?
     var isVisible = false
+    var targetScreenFrame: CGRect?
 
     var audioControls: [DeviceControl] {
       controls.filter(\.isAudio)
@@ -16,38 +20,64 @@ struct ControlsFeature {
     var displayControls: [DeviceControl] {
       controls.filter { !$0.isAudio }
     }
+
+    var effectiveFocusedKind: DeviceControl.Kind? {
+      if let focusedKind, controls[id: focusedKind] != nil {
+        return focusedKind
+      }
+      return controls.first?.id
+    }
+
+    var audioDeviceIDs: [AudioDeviceID] {
+      controls.compactMap {
+        if case .audioOutput(let id) = $0.kind { return id }
+        return nil
+      }
+    }
+
+    var displayIDs: [CGDirectDisplayID] {
+      controls.compactMap {
+        if case .display(let id) = $0.kind { return id }
+        return nil
+      }
+    }
   }
 
   enum Action {
     case appLaunched
     case appWillTerminate
+    case cancelPressed
     case controlsLoaded(IdentifiedArrayOf<DeviceControl>)
-    case decrease(DeviceControl.Kind)
+    case decreaseKeyPressed
     case dismissRequested
-    case increase(DeviceControl.Kind)
-    case maximize(DeviceControl.Kind)
-    case minimize(DeviceControl.Kind)
-    case muteToggled(DeviceControl.Kind)
-    case pollingTicked
+    case focusChanged(DeviceControl.Kind?)
+    case increaseKeyPressed
+    case maximizeKeyPressed
+    case minimizeKeyPressed
+    case muteButtonTapped(DeviceControl.Kind)
+    case muteKeyPressed
     case refreshRequested
+    case reopenRequested
     case showRequested
+    case sliderChanged(DeviceControl.Kind, Float)
     case toggleRequested
-    case valueChanged(DeviceControl.Kind, Float)
+    case windowResignedKey
   }
 
   nonisolated enum CancelID: Hashable, Sendable {
     case hotKey
+    case observeAudioLevels
+    case observeBrightnessLevels
     case observeDevices
     case observeScreens
-    case polling
     case refresh
   }
 
   @Dependency(\.audioObjectClient) var audioObjectClient
-  @Dependency(\.continuousClock) var clock
   @Dependency(\.displayServicesClient) var displayServicesClient
-  @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
   @Dependency(\.displayScreenClient) var screenClient
+  @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
+  @Dependency(\.rbAgentWindowManagerClient) var windowManagerClient
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -83,9 +113,10 @@ struct ControlsFeature {
         hotKeyManagerClient.stop()
         return .merge(
           .cancel(id: CancelID.hotKey),
+          .cancel(id: CancelID.observeAudioLevels),
+          .cancel(id: CancelID.observeBrightnessLevels),
           .cancel(id: CancelID.observeDevices),
           .cancel(id: CancelID.observeScreens),
-          .cancel(id: CancelID.polling),
           .cancel(id: CancelID.refresh),
         )
 
@@ -94,76 +125,111 @@ struct ControlsFeature {
           ? .send(.dismissRequested)
           : .send(.showRequested)
 
-      case .showRequested:
+      case .reopenRequested, .showRequested:
         state.isVisible = true
-        let clock = clock
+        state.targetScreenFrame = windowManagerClient.getPreferredScreen()?.frame
+        if state.focusedKind == nil || state.controls[id: state.focusedKind!] == nil {
+          state.focusedKind = state.controls.first?.id
+        }
         return .merge(
           refreshEffect(),
-          .run { send in
-            for await _ in clock.timer(interval: .milliseconds(500)) {
-              await send(.pollingTicked)
-            }
-          }
-          .cancellable(id: CancelID.polling, cancelInFlight: true),
+          observeLevelsEffect(audioIDs: state.audioDeviceIDs, displayIDs: state.displayIDs),
         )
 
-      case .dismissRequested:
+      case .cancelPressed, .dismissRequested, .windowResignedKey:
         guard state.isVisible else { return .none }
         state.isVisible = false
         return .merge(
-          .cancel(id: CancelID.polling),
+          .cancel(id: CancelID.observeAudioLevels),
+          .cancel(id: CancelID.observeBrightnessLevels),
           .cancel(id: CancelID.refresh),
         )
-
-      case .pollingTicked:
-        guard state.isVisible else { return .none }
-        return refreshEffect()
 
       case .refreshRequested:
         return refreshEffect()
 
       case .controlsLoaded(let newControls):
+        let oldAudioIDs = state.audioDeviceIDs
+        let oldDisplayIDs = state.displayIDs
         if state.controls != newControls {
           state.controls = newControls
         }
+        if let focused = state.focusedKind, state.controls[id: focused] == nil {
+          state.focusedKind = state.controls.first?.id
+        } else if state.focusedKind == nil {
+          state.focusedKind = state.controls.first?.id
+        }
+        guard state.isVisible else { return .none }
+        let newAudioIDs = state.audioDeviceIDs
+        let newDisplayIDs = state.displayIDs
+        guard newAudioIDs != oldAudioIDs || newDisplayIDs != oldDisplayIDs else {
+          return .none
+        }
+        return observeLevelsEffect(audioIDs: newAudioIDs, displayIDs: newDisplayIDs)
+
+      case .focusChanged(let kind):
+        state.focusedKind = kind
         return .none
 
-      case .increase(let kind):
-        guard let control = state.controls[id: kind] else { return .none }
+      case .increaseKeyPressed:
+        guard let kind = state.effectiveFocusedKind, let control = state.controls[id: kind] else {
+          return .none
+        }
         return applyValue(control.currentValue + 0.1, for: kind, in: &state)
 
-      case .decrease(let kind):
-        guard let control = state.controls[id: kind] else { return .none }
+      case .decreaseKeyPressed:
+        guard let kind = state.effectiveFocusedKind, let control = state.controls[id: kind] else {
+          return .none
+        }
         return applyValue(control.currentValue - 0.1, for: kind, in: &state)
 
-      case .maximize(let kind):
+      case .maximizeKeyPressed:
+        guard let kind = state.effectiveFocusedKind else { return .none }
         return applyValue(1, for: kind, in: &state)
 
-      case .minimize(let kind):
+      case .minimizeKeyPressed:
+        guard let kind = state.effectiveFocusedKind else { return .none }
         return applyValue(0, for: kind, in: &state)
 
-      case .valueChanged(let kind, let value):
+      case .muteKeyPressed:
+        guard let kind = state.effectiveFocusedKind else { return .none }
+        return toggleMute(for: kind, in: &state)
+
+      case .muteButtonTapped(let kind):
+        state.focusedKind = kind
+        return toggleMute(for: kind, in: &state)
+
+      case .sliderChanged(let kind, let value):
+        state.focusedKind = kind
         return applyValue(value, for: kind, in: &state)
-
-      case .muteToggled(let kind):
-        guard
-          case .audioOutput(let deviceID) = kind,
-          var control = state.controls[id: kind]
-        else { return .none }
-
-        control.isMuted.toggle()
-        let nextMuted = control.isMuted
-        state.controls[id: kind] = control
-        let audioClient = audioObjectClient
-
-        return .run { _ in
-          audioClient.setMuted(nextMuted, for: deviceID)
-        }
       }
     }
   }
 
   // MARK: Private
+
+  private func observeLevelsEffect(
+    audioIDs: [AudioDeviceID],
+    displayIDs: [CGDirectDisplayID],
+  ) -> Effect<Action> {
+    let audioClient = audioObjectClient
+    let brightnessClient = displayServicesClient
+
+    return .merge(
+      .run { send in
+        for await _ in audioClient.volumeAndMuteChanges(audioIDs) {
+          await send(.refreshRequested)
+        }
+      }
+      .cancellable(id: CancelID.observeAudioLevels, cancelInFlight: true),
+      .run { send in
+        for await _ in brightnessClient.brightnessChanges(displayIDs) {
+          await send(.refreshRequested)
+        }
+      }
+      .cancellable(id: CancelID.observeBrightnessLevels, cancelInFlight: true),
+    )
+  }
 
   private func applyValue(
     _ value: Float,
@@ -191,6 +257,25 @@ struct ControlsFeature {
       return .run { _ in
         brightnessClient.setBrightness(displayID, clamped)
       }
+    }
+  }
+
+  private func toggleMute(
+    for kind: DeviceControl.Kind,
+    in state: inout State,
+  ) -> Effect<Action> {
+    guard
+      case .audioOutput(let deviceID) = kind,
+      var control = state.controls[id: kind]
+    else { return .none }
+
+    control.isMuted.toggle()
+    let nextMuted = control.isMuted
+    state.controls[id: kind] = control
+    let audioClient = audioObjectClient
+
+    return .run { _ in
+      audioClient.setMuted(nextMuted, for: deviceID)
     }
   }
 

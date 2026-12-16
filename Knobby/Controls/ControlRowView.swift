@@ -1,5 +1,4 @@
 import AppKit
-import ComposableArchitecture
 
 final class ControlRowView: NSView {
 
@@ -8,9 +7,10 @@ final class ControlRowView: NSView {
   init(
     control: DeviceControl,
     width: CGFloat,
-    valueBinding: UIBinding<Float>,
+    onSliderChange: @escaping (Float) -> Void,
     onMuteTap: @escaping () -> Void,
   ) {
+    self.onSliderChange = onSliderChange
     self.onMuteTap = onMuteTap
     self.currentImageName = control.imageName
     super.init(frame: .zero)
@@ -51,10 +51,12 @@ final class ControlRowView: NSView {
 
     slider.minValue = .zero
     slider.maxValue = 1
+    slider.floatValue = control.currentValue
     slider.controlSize = .regular
+    slider.target = self
+    slider.action = #selector(sliderChanged)
     slider.setAccessibilityLabel(control.deviceName)
     slider.setAccessibilityTitleUIElement(titleLabel)
-    sliderToken = slider.bind(value: valueBinding)
 
     let controlsRow = NSStackView(views: [iconButton, slider])
     controlsRow.orientation = .horizontal
@@ -90,6 +92,8 @@ final class ControlRowView: NSView {
   let slider = NSSlider()
 
   func configure(control: DeviceControl, isFocused: Bool) {
+    slider.floatValue = control.currentValue
+
     if titleLabel.stringValue != control.deviceName {
       titleLabel.stringValue = control.deviceName
       slider.setAccessibilityLabel(control.deviceName)
@@ -134,10 +138,10 @@ final class ControlRowView: NSView {
   private let titleLabel = NSTextField(labelWithString: "")
   private let valueLabel = NSTextField(labelWithString: "")
   private let iconButton = NSButton()
+  private let onSliderChange: (Float) -> Void
   private let onMuteTap: () -> Void
   private var currentImageName: String
   private var isRowFocused = false
-  private var sliderToken: ObserveToken?
 
   private func updateHighlightFill() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -145,6 +149,14 @@ final class ControlRowView: NSView {
         ? NSColor.ROW_FOCUSED_BACKGROUND.cgColor
         : NSColor.ROW_UNFOCUSED_BACKGROUND.cgColor
     }
+  }
+
+  @objc
+  private func sliderChanged() {
+    if window?.firstResponder !== slider {
+      window?.makeFirstResponder(slider)
+    }
+    onSliderChange(slider.floatValue)
   }
 
   @objc
