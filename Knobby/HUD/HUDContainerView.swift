@@ -5,8 +5,8 @@ final class HUDContainerView: NSView {
     super.init(frame: frameRect)
     appearance = NSAppearance(named: .darkAqua)
     wantsLayer = true
-    layer?.backgroundColor = NSColor.black.cgColor
-    layer?.cornerRadius = 24
+    layer?.backgroundColor = NSColor.HUD_BACKGROUND.cgColor
+    layer?.cornerRadius = .HUD_CORNER_RADIUS
     layer?.cornerCurve = .continuous
     layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
     layer?.masksToBounds = true

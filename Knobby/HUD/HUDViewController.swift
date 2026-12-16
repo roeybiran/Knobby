@@ -30,6 +30,12 @@ final class HUDViewController: NSViewController {
     return rowsByKind[kind]?.slider
   }
 
+  func updateTopInset(for screen: NSScreen?) {
+    let notchHeight = screen?.safeAreaInsets.top ?? 0
+    let topInset: CGFloat = notchHeight > 0 ? notchHeight + .HUD_NOTCH_EXTRA_TOP_PADDING : .HUD_TOP_PADDING
+    contentTopConstraint?.constant = topInset
+  }
+
   override func loadView() {
     view = NSView()
   }
@@ -42,6 +48,12 @@ final class HUDViewController: NSViewController {
     container.addSubview(contentContainer)
     view.addSubview(container)
 
+    let topConstraint = columnsStack.topAnchor.constraint(
+      equalTo: contentContainer.topAnchor,
+      constant: .HUD_TOP_PADDING,
+    )
+    contentTopConstraint = topConstraint
+
     NSLayoutConstraint.activate(
       [
         contentContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -49,15 +61,15 @@ final class HUDViewController: NSViewController {
         contentContainer.topAnchor.constraint(equalTo: container.topAnchor),
         contentContainer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
 
-        columnsStack.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-        columnsStack.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-        columnsStack.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-        columnsStack.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+        columnsStack.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor, constant: .HUD_HORIZONTAL_PADDING),
+        columnsStack.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -.HUD_HORIZONTAL_PADDING),
+        topConstraint,
+        columnsStack.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor, constant: -.HUD_BOTTOM_PADDING),
 
-        menuButton.topAnchor.constraint(equalTo: contentContainer.topAnchor, constant: 12),
-        menuButton.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -14),
-        menuButton.widthAnchor.constraint(equalToConstant: 24),
-        menuButton.heightAnchor.constraint(equalToConstant: 24),
+        menuButton.centerYAnchor.constraint(equalTo: columnsStack.topAnchor, constant: .HUD_MENU_BUTTON_TOP_OFFSET),
+        menuButton.trailingAnchor.constraint(equalTo: columnsStack.trailingAnchor, constant: -.HUD_MENU_BUTTON_TRAILING_PADDING),
+        menuButton.widthAnchor.constraint(equalToConstant: .HUD_MENU_BUTTON_SIZE),
+        menuButton.heightAnchor.constraint(equalToConstant: .HUD_MENU_BUTTON_SIZE),
 
         container.topAnchor.constraint(equalTo: view.topAnchor),
         container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -138,8 +150,8 @@ final class HUDViewController: NSViewController {
 
   @objc
   func showGeneralMenu(_ sender: NSButton) {
-    let menu = NSMenu.general()
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    guard let menu = (NSApp.delegate as? AppDelegate)?.generalMenuButton.menu else { return }
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + .HUD_MENU_POPUP_OFFSET), in: sender)
   }
 
   override func cancelOperation(_: Any?) {
@@ -277,19 +289,18 @@ final class HUDViewController: NSViewController {
     let stack = NSStackView()
     stack.orientation = .horizontal
     stack.alignment = .top
-    stack.spacing = 10
-    stack.edgeInsets = .init(top: 44, left: 10, bottom: 14, right: 10)
+    stack.spacing = .HUD_COLUMN_SPACING
     stack.translatesAutoresizingMaskIntoConstraints = false
     return stack
   }()
 
   private lazy var menuButton: NSButton = {
-    let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+    let config = NSImage.SymbolConfiguration(textStyle: .body)
     let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Menu")?
       .withSymbolConfiguration(config)
     let button = NSButton(image: image ?? .init(), target: self, action: #selector(showGeneralMenu(_:)))
     button.isBordered = false
-    button.contentTintColor = .white.withAlphaComponent(0.55)
+    button.contentTintColor = .HUD_MENU_BUTTON_TINT
     button.refusesFirstResponder = true
     button.translatesAutoresizingMaskIntoConstraints = false
     return button
@@ -300,6 +311,7 @@ final class HUDViewController: NSViewController {
   private var visibleControlKinds = [DeviceControl.Kind]()
   private var observationTask: Task<Void, Never>?
   private var firstResponderObservation: NSKeyValueObservation?
+  private var contentTopConstraint: NSLayoutConstraint?
   private var controlsAnimationID = 0
 
   private func attachControlsBlurFilter(radius: CGFloat) {
@@ -366,35 +378,35 @@ final class HUDViewController: NSViewController {
     let audioControls = controls.filter(\.isAudio)
     let displayControls = controls.filter { !$0.isAudio }
 
-    let columnWidth: CGFloat = .knobbyWidth - 20
+    let columnWidth: CGFloat = .KNOBBY_WIDTH - .HUD_HORIZONTAL_PADDING * 2
     let focusedTarget = activeKind ?? controls.first?.id
 
     if !audioControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(controls: audioControls, width: columnWidth, focusedKind: focusedTarget)
+        makeColumn(title: "Volume", controls: audioControls, width: columnWidth, focusedKind: focusedTarget)
       )
     }
 
     if !audioControls.isEmpty && !displayControls.isEmpty {
-      let divider = NSView()
-      divider.wantsLayer = true
-      divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.12).cgColor
+      let divider = NSBox()
+      divider.boxType = .separator
       divider.translatesAutoresizingMaskIntoConstraints = false
       columnsStack.addArrangedSubview(divider)
       NSLayoutConstraint.activate([
-        divider.widthAnchor.constraint(equalToConstant: 1),
-        divider.heightAnchor.constraint(equalTo: columnsStack.heightAnchor, constant: -68),
+        divider.widthAnchor.constraint(equalToConstant: .HUD_DIVIDER_WIDTH),
+        divider.bottomAnchor.constraint(equalTo: columnsStack.bottomAnchor, constant: -.HUD_DIVIDER_BOTTOM_PADDING),
       ])
     }
 
     if !displayControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(controls: displayControls, width: columnWidth, focusedKind: focusedTarget)
+        makeColumn(title: "Brightness", controls: displayControls, width: columnWidth, focusedKind: focusedTarget)
       )
     }
   }
 
   private func makeColumn(
+    title: String,
     controls: [DeviceControl],
     width: CGFloat,
     focusedKind: DeviceControl.Kind?,
@@ -402,8 +414,25 @@ final class HUDViewController: NSViewController {
     let column = NSStackView()
     column.orientation = .vertical
     column.alignment = .leading
-    column.spacing = 6
+    column.spacing = .HUD_ROW_SPACING
     column.translatesAutoresizingMaskIntoConstraints = false
+
+    let headerLabel = NSTextField(labelWithString: title)
+    headerLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    headerLabel.textColor = .HUD_HEADER_TEXT
+    headerLabel.translatesAutoresizingMaskIntoConstraints = false
+
+    let headerContainer = NSView()
+    headerContainer.translatesAutoresizingMaskIntoConstraints = false
+    headerContainer.addSubview(headerLabel)
+    NSLayoutConstraint.activate([
+      headerLabel.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: .ROW_HORIZONTAL_PADDING),
+      headerLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerContainer.trailingAnchor, constant: -.ROW_HORIZONTAL_PADDING),
+      headerLabel.topAnchor.constraint(equalTo: headerContainer.topAnchor),
+      headerLabel.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -.HUD_HEADER_BOTTOM_PADDING),
+      headerContainer.widthAnchor.constraint(equalToConstant: width),
+    ])
+    column.addArrangedSubview(headerContainer)
 
     for control in controls {
       let row = ControlRowView(

@@ -16,17 +16,17 @@ final class ControlRowView: NSView {
     super.init(frame: .zero)
 
     wantsLayer = true
-    layer?.cornerRadius = 12
+    layer?.cornerRadius = .ROW_CORNER_RADIUS
     layer?.cornerCurve = .continuous
     translatesAutoresizingMaskIntoConstraints = false
 
     titleLabel.stringValue = control.deviceName
-    titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+    titleLabel.font = .preferredFont(forTextStyle: .callout)
     titleLabel.lineBreakMode = .byTruncatingTail
     titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
     valueLabel.stringValue = control.formattedValue
-    valueLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+    valueLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
     valueLabel.alignment = .right
     valueLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -34,7 +34,7 @@ final class ControlRowView: NSView {
     header.orientation = .horizontal
     header.alignment = .firstBaseline
     header.distribution = .fill
-    header.spacing = 8
+    header.spacing = .ROW_HEADER_SPACING
 
     iconButton.image = Self.makeSymbolImage(
       name: control.imageName,
@@ -61,24 +61,24 @@ final class ControlRowView: NSView {
     let controlsRow = NSStackView(views: [iconButton, slider])
     controlsRow.orientation = .horizontal
     controlsRow.alignment = .centerY
-    controlsRow.spacing = 10
+    controlsRow.spacing = .ROW_CONTROLS_SPACING
 
     let content = NSStackView(views: [header, controlsRow])
     content.alignment = .leading
     content.orientation = .vertical
-    content.spacing = 6
+    content.spacing = .ROW_CONTENT_SPACING
     content.translatesAutoresizingMaskIntoConstraints = false
     addSubview(content)
 
     NSLayoutConstraint.activate([
-      iconButton.widthAnchor.constraint(equalToConstant: 20),
-      iconButton.heightAnchor.constraint(equalToConstant: 20),
+      iconButton.widthAnchor.constraint(equalToConstant: .ROW_ICON_SIZE),
+      iconButton.heightAnchor.constraint(equalToConstant: .ROW_ICON_SIZE),
       header.widthAnchor.constraint(equalTo: content.widthAnchor),
       controlsRow.widthAnchor.constraint(equalTo: content.widthAnchor),
-      content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-      content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-      content.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-      content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+      content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: .ROW_HORIZONTAL_PADDING),
+      content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -.ROW_HORIZONTAL_PADDING),
+      content.topAnchor.constraint(equalTo: topAnchor, constant: .ROW_VERTICAL_PADDING),
+      content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -.ROW_VERTICAL_PADDING),
       widthAnchor.constraint(equalToConstant: width),
     ])
   }
@@ -112,26 +112,25 @@ final class ControlRowView: NSView {
     }
 
     let isMuted = control.isAudio && control.isMuted
+    isRowFocused = isFocused
+    updateHighlightFill()
 
-    layer?.backgroundColor = isFocused
-      ? NSColor.white.withAlphaComponent(0.10).cgColor
-      : NSColor.clear.cgColor
-
-    titleLabel.textColor = isFocused
-      ? .white.withAlphaComponent(0.95)
-      : .white.withAlphaComponent(0.62)
+    titleLabel.textColor = isFocused ? .ROW_TITLE_FOCUSED : .ROW_TITLE_UNFOCUSED
 
     valueLabel.textColor = isMuted
-      ? .white.withAlphaComponent(0.35)
-      : .white.withAlphaComponent(isFocused ? 0.72 : 0.45)
+      ? .ROW_VALUE_MUTED
+      : (isFocused ? .ROW_VALUE_FOCUSED : .ROW_VALUE_UNFOCUSED)
 
     iconButton.contentTintColor = isMuted
-      ? .white.withAlphaComponent(0.35)
-      : .white.withAlphaComponent(isFocused ? 0.95 : 0.7)
+      ? .ROW_ICON_MUTED
+      : (isFocused ? .ROW_ICON_FOCUSED : .ROW_ICON_UNFOCUSED)
 
-    slider.trackFillColor = isMuted
-      ? .white.withAlphaComponent(0.22)
-      : .white
+    slider.trackFillColor = isMuted ? .ROW_SLIDER_FILL_MUTED : .ROW_SLIDER_FILL_ACTIVE
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    updateHighlightFill()
   }
 
   // MARK: Private
@@ -142,6 +141,15 @@ final class ControlRowView: NSView {
   private let onSliderChange: (Float) -> Void
   private let onMuteTap: () -> Void
   private var currentImageName: String
+  private var isRowFocused = false
+
+  private func updateHighlightFill() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      layer?.backgroundColor = isRowFocused
+        ? NSColor.ROW_FOCUSED_BACKGROUND.cgColor
+        : NSColor.ROW_UNFOCUSED_BACKGROUND.cgColor
+    }
+  }
 
   @objc
   private func sliderChanged() {
@@ -157,7 +165,7 @@ final class ControlRowView: NSView {
   }
 
   private static func makeSymbolImage(name: String, accessibilityDescription: String) -> NSImage? {
-    let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+    let config = NSImage.SymbolConfiguration(textStyle: .body)
     return NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)?
       .withSymbolConfiguration(config)
   }

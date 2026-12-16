@@ -1,4 +1,5 @@
 import AppKit
+import RBKit
 
 // MARK: - HUDWindowController
 
@@ -30,11 +31,18 @@ final class HUDWindowController: NSObject {
   }
 
   func show() {
-    guard let frame = NSScreen.main?.frame else { return }
+    let preferredFrame = RBAgentWindowManagerClient.liveValue.getPreferredScreen()?.frame
+    let targetScreen = preferredFrame.flatMap { frame in
+      NSScreen.screens.first { $0.frame == frame }
+    } ?? NSScreen.main
+    guard let frame = preferredFrame ?? targetScreen?.frame else {
+      return
+    }
 
     isVisible = true
     model.refresh()
     startRefreshing()
+    hudViewController?.updateTopInset(for: targetScreen)
     panel.setFrame(frame, display: true, animate: false)
     panel.alphaValue = 0
     panel.makeKeyAndOrderFront(nil)

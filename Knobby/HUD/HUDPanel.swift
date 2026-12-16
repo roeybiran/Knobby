@@ -15,7 +15,7 @@ final class HUDPanel: NSPanel {
     panel.identifier = .mainWindow
     panel.level = .screenSaver
     panel.title = appName
-    panel.styleMask = [.utilityWindow, .nonactivatingPanel, .closable]
+    panel.styleMask = [.utilityWindow, .nonactivatingPanel, .closable, .fullSizeContentView]
     panel.hasShadow = false
     panel.backgroundColor = .clear
     panel.titlebarAppearsTransparent = true

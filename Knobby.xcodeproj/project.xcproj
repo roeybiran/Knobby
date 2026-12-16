@@ -13,9 +13,9 @@
   "packages": [
     {
       "kind": "remote",
-      "repository": "https://github.com/sindresorhus/KeyboardShortcuts",
+      "repository": "https://github.com/roeybiran/RBKit",
       "version": {
-        "up-to-next-major-version": "2.2.2",
+        "branch": "main",
       },
     },
   ],
@@ -53,8 +53,16 @@
       ],
       "package-product-members": [
         {
-          "package": "KeyboardShortcuts",
-          "product-name": "KeyboardShortcuts",
+          "package": "RBKit",
+          "product-name": "HotKeyRecorder",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "RBKit",
+          "product-name": "RBKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "RBKit",
+          "product-name": "RBMenuBarApp",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -181,7 +189,7 @@
     "GCC_WARN_UNINITIALIZED_AUTOS": "YES_AGGRESSIVE",
     "GCC_WARN_UNUSED_FUNCTION": "YES",
     "GCC_WARN_UNUSED_VARIABLE": "YES",
-    "MACOSX_DEPLOYMENT_TARGET": "15.6",
+    "MACOSX_DEPLOYMENT_TARGET": "15.7",
     "MTL_ENABLE_DEBUG_INFO[config=Debug]": "INCLUDE_SOURCE",
     "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
     "MTL_FAST_MATH": "YES",

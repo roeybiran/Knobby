@@ -1,27 +1,44 @@
 import Cocoa
-import KeyboardShortcuts
+import RBKit
+import RBMenuBarApp
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   // MARK: Internal
 
-  func applicationDidFinishLaunching(_: Notification) {
-    NSApplication.shared.setActivationPolicy(.accessory)
-    NSApplication.shared.mainMenu = .mainMenu(settingsTarget: self)
-
-    let settingsView = NSHostingView(
-      rootView: SettingsView(statusItem: statusItem, window: settingsWindow).fixedSize()
+  override func makeRBMenuBarAppConfig() -> RBMenuBarAppConfig<SettingsView, EmptyView> {
+    RBMenuBarAppConfig(
+      statusItemImage: .named("MenuBarExtra"),
+      menuItems: [
+        NSMenuItem(
+          "Toggle \(appName)",
+          selector: #selector(toggleKnobby(_:)),
+          target: self,
+        ),
+      ],
+      websiteURL: URL(string: "https://github.com/roeybiran/Knobby")!,
+      leadingGeneralSettingsView: SettingsView(),
+      showsPreferredScreenSetting: true,
     )
-    settingsWindow.contentView = settingsView
+  }
 
-    KeyboardShortcuts.onKeyDown(for: .toggleKnobby) { [weak self] in
-      self?.toggleKnobby(nil)
+  override func applicationDidFinishLaunching(_ notification: Notification) {
+    super.applicationDidFinishLaunching(notification)
+
+    hotKeyManager.start()
+    HotKeyMigration.migrate(userDefaults: .standard, hotKeyManager: hotKeyManager)
+
+    hotKeyTask = Task { [weak self, hotKeyManager] in
+      for await event in hotKeyManager.presses(.toggleKnobby) where event == .keyDown {
+        self?.toggleKnobby(nil)
+      }
     }
   }
 
-  func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
-    true
+  func applicationWillTerminate(_: Notification) {
+    hotKeyTask?.cancel()
+    hotKeyManager.stop()
   }
 
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
@@ -35,27 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     hudWindowController.toggle()
   }
 
-  @IBAction
-  func orderFrontSettingsWindow(_ sender: Any?) {
-    NSApplication.shared.activate()
-    settingsWindow.makeKeyAndOrderFront(sender)
-    settingsWindow.orderFrontRegardless()
-  }
-
   // MARK: Private
 
   private let hudWindowController = HUDWindowController(model: Model())
-  private let settingsWindow = NSWindow.settings
-
-  private let statusItem: NSStatusItem = {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.image = NSImage(named: "MenuBarExtra")
-    item.button?.image?.isTemplate = true
-    #if DEBUG
-    item.button?.title = "DEV"
-    #endif
-    item.menu = .general()
-    return item
-  }()
+  private let hotKeyManager = HotKeyManagerClient.liveValue
+  private var hotKeyTask: Task<Void, Never>?
 
 }
