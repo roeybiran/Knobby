@@ -36,14 +36,18 @@ final class ControlRowView: NSView {
     header.distribution = .fill
     header.spacing = .ROW_HEADER_SPACING
 
-    iconButton.image = Self.makeSymbolImage(
+    iconImageView.image = Self.makeSymbolImage(
       name: control.imageName,
       accessibilityDescription: control.imageAccessibilityDescription,
-    ) ?? .init()
+    )
+    iconImageView.translatesAutoresizingMaskIntoConstraints = false
+
+    iconButton.title = ""
     iconButton.isBordered = false
-    iconButton.imagePosition = .imageOnly
     iconButton.refusesFirstResponder = true
     iconButton.translatesAutoresizingMaskIntoConstraints = false
+    iconButton.setAccessibilityLabel(control.imageAccessibilityDescription)
+    iconButton.addSubview(iconImageView)
     if control.isAudio {
       iconButton.target = self
       iconButton.action = #selector(iconButtonPressed)
@@ -73,6 +77,8 @@ final class ControlRowView: NSView {
     NSLayoutConstraint.activate([
       iconButton.widthAnchor.constraint(equalToConstant: .ROW_ICON_SIZE),
       iconButton.heightAnchor.constraint(equalToConstant: .ROW_ICON_SIZE),
+      iconImageView.centerXAnchor.constraint(equalTo: iconButton.centerXAnchor),
+      iconImageView.centerYAnchor.constraint(equalTo: iconButton.centerYAnchor),
       header.widthAnchor.constraint(equalTo: content.widthAnchor),
       controlsRow.widthAnchor.constraint(equalTo: content.widthAnchor),
       content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: .ROW_HORIZONTAL_PADDING),
@@ -105,10 +111,13 @@ final class ControlRowView: NSView {
 
     if currentImageName != control.imageName {
       currentImageName = control.imageName
-      iconButton.image = Self.makeSymbolImage(
+      iconButton.setAccessibilityLabel(control.imageAccessibilityDescription)
+      if let image = Self.makeSymbolImage(
         name: control.imageName,
         accessibilityDescription: control.imageAccessibilityDescription,
-      )
+      ) {
+        iconImageView.setSymbolImage(image, contentTransition: .replace)
+      }
     }
 
     let isMuted = control.isAudio && control.isMuted
@@ -121,7 +130,7 @@ final class ControlRowView: NSView {
       ? .ROW_VALUE_MUTED
       : (isFocused ? .ROW_VALUE_FOCUSED : .ROW_VALUE_UNFOCUSED)
 
-    iconButton.contentTintColor = isMuted
+    iconImageView.contentTintColor = isMuted
       ? .ROW_ICON_MUTED
       : (isFocused ? .ROW_ICON_FOCUSED : .ROW_ICON_UNFOCUSED)
 
@@ -138,6 +147,7 @@ final class ControlRowView: NSView {
   private let titleLabel = NSTextField(labelWithString: "")
   private let valueLabel = NSTextField(labelWithString: "")
   private let iconButton = NSButton()
+  private let iconImageView = NSImageView()
   private let onSliderChange: (Float) -> Void
   private let onMuteTap: () -> Void
   private var currentImageName: String
