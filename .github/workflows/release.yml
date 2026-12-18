@@ -1,0 +1,250 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: Knobby
+  DEVELOPER_TEAM_ID: YVAVUS4X5W
+  PROJECT_PATH: Knobby.xcodeproj
+  SCHEME: Knobby
+  XCODE_VERSION: latest-stable
+
+jobs:
+  release:
+    name: Archive, Export, Notarize and Release
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Configure build paths
+        shell: bash
+        run: |
+          {
+            echo "APPCAST_DIR=$RUNNER_TEMP/appcast"
+            echo "APPCAST_PATH=$RUNNER_TEMP/appcast/appcast.xml"
+            echo "ARCHIVE_PATH=$RUNNER_TEMP/Knobby.xcarchive"
+            echo "DMG_PATH=$RUNNER_TEMP/Knobby-$GITHUB_REF_NAME.dmg"
+            echo "EXPORT_OPTIONS_PLIST=$RUNNER_TEMP/ExportOptions.plist"
+            echo "EXPORT_PATH=$RUNNER_TEMP/export"
+            echo "SOURCE_PACKAGES_PATH=$RUNNER_TEMP/SourcePackages"
+            echo "STAGING_PATH=$RUNNER_TEMP/dmg"
+          } >> "$GITHUB_ENV"
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Validate required secrets
+        env:
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_PRIVATE_KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          BUILD_CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in \
+            ASC_API_ISSUER_ID \
+            ASC_API_KEY_ID \
+            ASC_API_PRIVATE_KEY_BASE64 \
+            BUILD_CERTIFICATE_BASE64 \
+            BUILD_CERTIFICATE_PASSWORD \
+            SPARKLE_PRIVATE_KEY
+          do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required repository secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Import Developer ID certificate
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7
+        with:
+          p12-file-base64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+
+      - name: Create export options plist
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$EXPORT_OPTIONS_PLIST" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>destination</key>
+            <string>export</string>
+            <key>method</key>
+            <string>developer-id</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>teamID</key>
+            <string>$DEVELOPER_TEAM_ID</string>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Archive release app
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project "$PROJECT_PATH" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -archivePath "$ARCHIVE_PATH" \
+            -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
+            -destination "generic/platform=macOS" \
+            DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID"
+
+      - name: Export signed app
+        run: |
+          set -euo pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$EXPORT_PATH" \
+            -exportOptionsPlist "$EXPORT_OPTIONS_PLIST"
+
+      - name: Create and sign DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$STAGING_PATH"
+          mkdir -p "$STAGING_PATH"
+          ditto "$EXPORT_PATH/$APP_NAME.app" "$STAGING_PATH/$APP_NAME.app"
+          ln -s /Applications "$STAGING_PATH/Applications"
+
+          hdiutil create \
+            -volname "$APP_NAME" \
+            -srcfolder "$STAGING_PATH" \
+            -ov \
+            -format UDZO \
+            "$DMG_PATH"
+
+          codesign --force --timestamp --sign "Developer ID Application" "$DMG_PATH"
+          codesign --verify --verbose=2 "$DMG_PATH"
+
+      - name: Notarize, staple, and verify DMG
+        env:
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_PRIVATE_KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$API_KEY_PATH"' EXIT
+
+          printf '%s' "$ASC_API_PRIVATE_KEY_BASE64" | base64 -D > "$API_KEY_PATH"
+          chmod 600 "$API_KEY_PATH"
+
+          xcrun notarytool submit "$DMG_PATH" \
+            --key "$API_KEY_PATH" \
+            --key-id "$ASC_API_KEY_ID" \
+            --issuer "$ASC_API_ISSUER_ID" \
+            --wait
+
+          xcrun stapler staple "$DMG_PATH"
+          xcrun stapler validate "$DMG_PATH"
+          spctl --assess -vv --type open --context context:primary-signature "$DMG_PATH"
+
+      - name: Generate Sparkle appcast
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          GENERATE_APPCAST="$SOURCE_PACKAGES_PATH/artifacts/sparkle/Sparkle/bin/generate_appcast"
+          if [ ! -x "$GENERATE_APPCAST" ]; then
+            echo "::error::Sparkle generate_appcast not found at $GENERATE_APPCAST"
+            exit 1
+          fi
+
+          rm -rf "$APPCAST_DIR"
+          mkdir -p "$APPCAST_DIR"
+
+          # Fetch previous Sparkle releases (appcast.xml + up to 5 DMGs) for delta generation
+          SPARKLE_TAGS=()
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            [ "$tag" = "$GITHUB_REF_NAME" ] && continue
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx 'appcast.xml'; then
+              SPARKLE_TAGS+=("$tag")
+              if [ "${#SPARKLE_TAGS[@]}" -ge 5 ]; then
+                break
+              fi
+            fi
+          done < <(gh release list --exclude-drafts --limit 20 --json tagName --jq '.[].tagName' || true)
+
+          if [ "${#SPARKLE_TAGS[@]}" -gt 0 ]; then
+            gh release download "${SPARKLE_TAGS[0]}" --pattern "appcast.xml" --dir "$APPCAST_DIR"
+            for tag in "${SPARKLE_TAGS[@]}"; do
+              gh release download "$tag" --pattern "*.dmg" --dir "$APPCAST_DIR" --clobber || true
+            done
+          fi
+
+          cp "$DMG_PATH" "$APPCAST_DIR/"
+
+          # Generate release notes so Sparkle embeds the changelog in appcast.xml
+          NOTES_PATH="$APPCAST_DIR/$APP_NAME-$GITHUB_REF_NAME.md"
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" \
+            --jq '.body' > "$NOTES_PATH" 2>/dev/null || [ ! -s "$NOTES_PATH" ]; then
+            rm -f "$NOTES_PATH"
+          fi
+
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$GENERATE_APPCAST" \
+            --ed-key-file - \
+            --embed-release-notes \
+            --maximum-versions 0 \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            --link "https://github.com/$GITHUB_REPOSITORY" \
+            --full-release-notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
+            -o "$APPCAST_PATH" \
+            "$APPCAST_DIR"
+
+          cat "$APPCAST_PATH"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Knobby-${{ github.ref_name }}
+          path: |
+            ${{ env.ARCHIVE_PATH }}
+            ${{ env.EXPORT_PATH }}/${{ env.APP_NAME }}.app
+            ${{ env.DMG_PATH }}
+            ${{ env.APPCAST_PATH }}
+            ${{ env.APPCAST_DIR }}/*.delta
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          files: |
+            ${{ env.DMG_PATH }}
+            ${{ env.APPCAST_PATH }}
+            ${{ env.APPCAST_DIR }}/*.delta
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

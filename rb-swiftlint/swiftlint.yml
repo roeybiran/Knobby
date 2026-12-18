@@ -1,0 +1,100 @@
+only_rules:
+  - fatal_error_message
+  - implicitly_unwrapped_optional
+  - legacy_cggeometry_functions
+  - legacy_constant
+  - legacy_constructor
+  - legacy_nsgeometry_functions
+  - unused_optional_binding
+  - unowned_variable_capture
+  - superfluous_disable_command
+  - invalid_swiftlint_command
+  - custom_rules
+
+excluded:
+  - Carthage
+  - Pods
+  - .build
+
+indentation: 2
+
+custom_rules:
+  no_objcMembers:
+    name: "@objcMembers"
+    regex: "@objcMembers"
+    message: "Explicitly use @objc on each member you want to expose to Objective-C"
+    severity: error
+  no_direct_standard_out_logs:
+    name: "Writing log messages directly to standard out is disallowed"
+    regex: "(\\bprint|\\bdebugPrint|\\bdump|Swift\\.print|Swift\\.debugPrint|Swift\\.dump|_printChanges)\\s*\\("
+    match_kinds:
+    - identifier
+    message: "Don't commit `print(…)`, `debugPrint(…)`, `dump(…)`, or `_printChanges()` as they write to standard out in release. Either log to a dedicated logging system or silence this warning in debug-only scenarios explicitly using `// swiftlint:disable:next no_direct_standard_out_logs`"
+    severity: error
+  no_file_literal:
+    name: "#file is disallowed"
+    regex: "(\\b#file\\b)"
+    match_kinds:
+    - identifier
+    message: "Instead of #file, use #fileID"
+    severity: error
+  no_filepath_literal:
+    name: "#filePath is disallowed"
+    regex: "(\\b#filePath\\b)"
+    match_kinds:
+    - identifier
+    message: "Instead of #filePath, use #fileID."
+    severity: error
+  no_unchecked_sendable:
+    name: "`@unchecked Sendable` is discouraged."
+    regex: "@unchecked Sendable"
+    match_kinds:
+    - attribute.builtin
+    - typeidentifier
+    message: "Instead of using `@unchecked Sendable`, consider a safe alternative like a standard `Sendable` conformance or using `@preconcurrency import`. If you really must use `@unchecked Sendable`, you can add a `// swiftlint:disable:next no_unchecked_sendable` annotation with an explanation for how we know the type is thread-safe, and why we have to use @unchecked Sendable instead of Sendable. More explanation and suggested safe alternatives are available at https://github.com/airbnb/swift#unchecked-sendable."
+    severity: error
+  dependency_var_name_matches_keypath:
+    name: "@Dependency variable name must match key path"
+    regex: '@Dependency\(\s*\\\.([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(?:(?:private|fileprivate|internal|public|package|open|nonisolated|@\w+(?:\([^)]*\))?)\s+)*(?:var|let)\s+`?(?!\1\b)([A-Za-z_][A-Za-z0-9_]*)`?'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "The variable name for `@Dependency(\\.foo)` must match the key path name (`foo`)."
+    severity: error
+  optional_case_none:
+    name: "Use `case .none` instead of `case nil`"
+    regex: '^\s*case\b[^:\n=]*\bnil\b[^:\n=]*:'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "Use `case .none` instead of `case nil` when matching Optionals in a switch."
+    severity: error
+  dependency_key_in_extension:
+    name: "Conform to `DependencyKey` in a separate extension"
+    regex: '@DependencyClient\s+[^\n{]*\b(?:Test)?DependencyKey\b'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "Declare `DependencyKey` / `TestDependencyKey` conformance in a separate extension after the interface."
+    severity: error
+  dependency_values_after_key:
+    name: "`extension DependencyValues` must come after `DependencyKey`"
+    regex: '(?s)\bextension\s+DependencyValues\b.*\bextension\s+\w+\s*:\s*(?:nonisolated\s+)?(?:Test)?DependencyKey\b'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "Order dependency files as: interface, `extension FooClient: DependencyKey`, then `extension DependencyValues`."
+    severity: error
+  no_implicit_init:
+    name: "Avoid implicit `.init(...)`"
+    regex: '(?<![A-Za-z0-9_)\]>?!`])\.init\s*[<({]'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "Use an explicit type name (e.g. `MyType(...)`) instead of implicit `.init(...)`."
+    severity: error
