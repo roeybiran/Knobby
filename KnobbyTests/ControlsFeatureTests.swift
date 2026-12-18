@@ -121,6 +121,7 @@ struct ControlsFeatureTests {
       ControlsFeature()
     } withDependencies: {
       $0.audioObjectClient = .mock()
+      $0.continuousClock = ImmediateClock()
       $0.displayScreenClient.screens = { [ScreenClient.Screen(id: 10, name: "Display")] }
       $0.displayServicesClient.getBrightness = { _ in brightness.withLock { $0 } }
       $0.displayServicesClient.brightnessChanges = { ids in
@@ -141,10 +142,71 @@ struct ControlsFeatureTests {
 
     brightness.withLock { $0 = 0.75 }
     brightnessContinuation.yield()
+    await store.receive(\.externalLevelChanged)
     await store.receive(\.refreshRequested)
     await store.receive(\.controlsLoaded) {
       $0.controls[id: .display(10)]?.currentValue = 0.75
     }
+
+    await store.send(.dismissRequested) {
+      $0.isVisible = false
+    }
+    await store.finish()
+  }
+
+  @Test("Coalesces echo notifications during rapid slider changes and deduplicates duplicate display IDs")
+  func debouncesEchoesAndDeduplicatesScreens() async {
+    let clock = TestClock()
+    let brightness = Mutex<Float>(0.5)
+    let (brightnessStream, brightnessContinuation) = AsyncStream<Void>.makeStream()
+
+    let store = TestStore(initialState: ControlsFeature.State()) {
+      ControlsFeature()
+    } withDependencies: {
+      $0.audioObjectClient = .mock()
+      $0.continuousClock = clock
+      $0.displayScreenClient.screens = {
+        [
+          ScreenClient.Screen(id: 10, name: "Display"),
+          ScreenClient.Screen(id: 10, name: "Display Mirror"),
+        ]
+      }
+      $0.displayServicesClient.getBrightness = { _ in brightness.withLock { $0 } }
+      $0.displayServicesClient.setBrightness = { _, val in
+        brightness.withLock { $0 = val }
+      }
+      $0.displayServicesClient.brightnessChanges = { ids in
+        ids == [10] ? brightnessStream : .never
+      }
+      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
+    }
+
+    await store.send(.showRequested) {
+      $0.isVisible = true
+    }
+    await store.receive(\.controlsLoaded) {
+      $0.controls = [
+        DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.5),
+      ]
+      $0.focusedKind = .display(10)
+    }
+
+    await store.send(.sliderChanged(.display(10), 0.6)) {
+      $0.controls[id: .display(10)]?.currentValue = 0.6
+    }
+    brightnessContinuation.yield()
+    await store.receive(\.externalLevelChanged)
+
+    await clock.advance(by: .milliseconds(20))
+    await store.send(.sliderChanged(.display(10), 0.8)) {
+      $0.controls[id: .display(10)]?.currentValue = 0.8
+    }
+    brightnessContinuation.yield()
+    await store.receive(\.externalLevelChanged)
+
+    await clock.advance(by: .milliseconds(50))
+    await store.receive(\.refreshRequested)
+    await store.receive(\.controlsLoaded)
 
     await store.send(.dismissRequested) {
       $0.isVisible = false

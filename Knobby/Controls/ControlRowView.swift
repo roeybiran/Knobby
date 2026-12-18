@@ -98,7 +98,9 @@ final class ControlRowView: NSView {
   let slider = NSSlider()
 
   func configure(control: DeviceControl, isFocused: Bool) {
-    slider.floatValue = control.currentValue
+    if !(slider.cell?.isHighlighted ?? false) {
+      slider.floatValue = control.currentValue
+    }
 
     if titleLabel.stringValue != control.deviceName {
       titleLabel.stringValue = control.deviceName
@@ -171,6 +173,9 @@ final class ControlRowView: NSView {
 
   @objc
   private func iconButtonPressed() {
+    if window?.firstResponder !== slider {
+      window?.makeFirstResponder(slider)
+    }
     onMuteTap()
   }
 

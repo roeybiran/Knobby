@@ -50,6 +50,7 @@ struct ControlsFeature {
     case controlsLoaded(IdentifiedArrayOf<DeviceControl>)
     case decreaseKeyPressed
     case dismissRequested
+    case externalLevelChanged
     case focusChanged(DeviceControl.Kind?)
     case increaseKeyPressed
     case maximizeKeyPressed
@@ -65,6 +66,7 @@ struct ControlsFeature {
   }
 
   nonisolated enum CancelID: Hashable, Sendable {
+    case debouncedRefresh
     case hotKey
     case observeAudioLevels
     case observeBrightnessLevels
@@ -74,6 +76,7 @@ struct ControlsFeature {
   }
 
   @Dependency(\.audioObjectClient) var audioObjectClient
+  @Dependency(\.continuousClock) var continuousClock
   @Dependency(\.displayServicesClient) var displayServicesClient
   @Dependency(\.displayScreenClient) var displayScreenClient
   @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
@@ -112,6 +115,7 @@ struct ControlsFeature {
       case .appWillTerminate:
         hotKeyManagerClient.stop()
         return .merge(
+          .cancel(id: CancelID.debouncedRefresh),
           .cancel(id: CancelID.hotKey),
           .cancel(id: CancelID.observeAudioLevels),
           .cancel(id: CancelID.observeBrightnessLevels),
@@ -140,10 +144,19 @@ struct ControlsFeature {
         guard state.isVisible else { return .none }
         state.isVisible = false
         return .merge(
+          .cancel(id: CancelID.debouncedRefresh),
           .cancel(id: CancelID.observeAudioLevels),
           .cancel(id: CancelID.observeBrightnessLevels),
           .cancel(id: CancelID.refresh),
         )
+
+      case .externalLevelChanged:
+        let clock = continuousClock
+        return .run { send in
+          try await clock.sleep(for: .milliseconds(50))
+          await send(.refreshRequested)
+        }
+        .cancellable(id: CancelID.debouncedRefresh, cancelInFlight: true)
 
       case .refreshRequested:
         return refreshEffect()
@@ -218,13 +231,13 @@ struct ControlsFeature {
     return .merge(
       .run { send in
         for await _ in audioClient.volumeAndMuteChanges(audioIDs) {
-          await send(.refreshRequested)
+          await send(.externalLevelChanged)
         }
       }
       .cancellable(id: CancelID.observeAudioLevels, cancelInFlight: true),
       .run { send in
         for await _ in brightnessClient.brightnessChanges(displayIDs) {
-          await send(.refreshRequested)
+          await send(.externalLevelChanged)
         }
       }
       .cancellable(id: CancelID.observeBrightnessLevels, cancelInFlight: true),
@@ -247,16 +260,24 @@ struct ControlsFeature {
       }
       state.controls[id: kind] = control
       let audioClient = audioObjectClient
-      return .run { _ in
-        audioClient.setVolume(clamped, for: deviceID)
-      }
+      return .merge(
+        .cancel(id: CancelID.debouncedRefresh),
+        .cancel(id: CancelID.refresh),
+        .run { _ in
+          audioClient.setVolume(clamped, for: deviceID)
+        },
+      )
 
     case .display(let displayID):
       state.controls[id: kind] = control
       let brightnessClient = displayServicesClient
-      return .run { _ in
-        brightnessClient.setBrightness(displayID, clamped)
-      }
+      return .merge(
+        .cancel(id: CancelID.debouncedRefresh),
+        .cancel(id: CancelID.refresh),
+        .run { _ in
+          brightnessClient.setBrightness(displayID, clamped)
+        },
+      )
     }
   }
 
@@ -274,9 +295,13 @@ struct ControlsFeature {
     state.controls[id: kind] = control
     let audioClient = audioObjectClient
 
-    return .run { _ in
-      audioClient.setMuted(nextMuted, for: deviceID)
-    }
+    return .merge(
+      .cancel(id: CancelID.debouncedRefresh),
+      .cancel(id: CancelID.refresh),
+      .run { _ in
+        audioClient.setMuted(nextMuted, for: deviceID)
+      },
+    )
   }
 
   private func refreshEffect() -> Effect<Action> {
@@ -317,6 +342,6 @@ struct ControlsFeature {
         currentValue: brightness,
       )
     }
-    return IdentifiedArray(uniqueElements: audioControls + displayControls)
+    return IdentifiedArray(audioControls + displayControls, uniquingIDsWith: { first, _ in first })
   }
 }

@@ -75,13 +75,15 @@ final class ControlsViewController: NSViewController {
 
     observeToken = observe { [weak self] in
       guard let self else { return }
-      render(
+      let didRebuild = render(
         controls: Array(store.controls),
         audioControls: store.audioControls,
         displayControls: store.displayControls,
         focusedKind: store.effectiveFocusedKind,
       )
-      restoreFocusIfNeeded()
+      if didRebuild {
+        restoreFocusIfNeeded()
+      }
     }
   }
 
@@ -320,13 +322,15 @@ final class ControlsViewController: NSViewController {
     audioControls: [DeviceControl],
     displayControls: [DeviceControl],
     focusedKind: DeviceControl.Kind?,
-  ) {
+  ) -> Bool {
     for control in controls {
       rowsByKind[control.id]?.configure(control: control, isFocused: control.id == focusedKind)
     }
 
     let controlKinds = controls.map(\.id)
-    guard controlKinds != visibleControlKinds else { return }
+    guard controlKinds != visibleControlKinds || columnsStack.arrangedSubviews.isEmpty else {
+      return false
+    }
 
     visibleControlKinds = controlKinds
     kindsBySliderIdentifier.removeAll()
@@ -338,6 +342,11 @@ final class ControlsViewController: NSViewController {
     }
 
     let columnWidth: CGFloat = .KNOBBY_WIDTH - .CONTROLS_HORIZONTAL_PADDING * 2
+
+    if audioControls.isEmpty, displayControls.isEmpty {
+      columnsStack.addArrangedSubview(makeEmptyState(width: columnWidth))
+      return true
+    }
 
     if !audioControls.isEmpty {
       columnsStack.addArrangedSubview(
@@ -361,6 +370,30 @@ final class ControlsViewController: NSViewController {
         makeColumn(title: "Brightness", controls: displayControls, width: columnWidth, focusedKind: focusedKind)
       )
     }
+
+    return true
+  }
+
+  private func makeEmptyState(width: CGFloat) -> NSView {
+    let label = NSTextField(labelWithString: "No Controls Available")
+    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    label.textColor = .CONTROLS_HEADER_TEXT
+    label.translatesAutoresizingMaskIntoConstraints = false
+
+    let container = NSView()
+    container.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: .ROW_HORIZONTAL_PADDING),
+      label.trailingAnchor.constraint(
+        lessThanOrEqualTo: container.trailingAnchor,
+        constant: -(.CONTROLS_MENU_BUTTON_SIZE + .CONTROLS_MENU_BUTTON_TRAILING_PADDING + .ROW_HORIZONTAL_PADDING),
+      ),
+      label.topAnchor.constraint(equalTo: container.topAnchor),
+      label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -.CONTROLS_HEADER_BOTTOM_PADDING),
+      container.widthAnchor.constraint(equalToConstant: width),
+    ])
+    return container
   }
 
   private func makeColumn(

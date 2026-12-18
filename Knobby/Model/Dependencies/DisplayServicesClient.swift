@@ -1,6 +1,7 @@
 import CoreGraphics
 import Dependencies
 import DependenciesMacros
+import Synchronization
 
 // MARK: - DisplayServicesClient
 
@@ -33,15 +34,14 @@ extension DisplayServicesClient: DependencyKey {
       else { return .never }
 
       return AsyncStream { continuation in
-        let box = BrightnessObserverBox {
+        let rawObserver = BrightnessObserverRegistry.register {
           continuation.yield()
         }
-        let rawObserver = Unmanaged.passRetained(box).toOpaque()
         nonisolated(unsafe) let observerPointer = rawObserver
 
         let callback: DisplayServices.BrightnessCallback = { observer, _ in
           guard let observer else { return }
-          Unmanaged<BrightnessObserverBox>.fromOpaque(observer).takeUnretainedValue().onChange()
+          BrightnessObserverRegistry.fire(observer)
         }
 
         for displayID in displayIDs {
@@ -49,10 +49,10 @@ extension DisplayServicesClient: DependencyKey {
         }
 
         continuation.onTermination = { _ in
+          BrightnessObserverRegistry.unregister(observerPointer)
           for displayID in displayIDs {
             _ = unregister(displayID, observerPointer)
           }
-          Unmanaged<BrightnessObserverBox>.fromOpaque(observerPointer).release()
         }
       }
     },
@@ -68,12 +68,39 @@ extension DependencyValues {
   }
 }
 
-// MARK: - BrightnessObserverBox
+// MARK: - BrightnessObserverRegistry
 
-private nonisolated final class BrightnessObserverBox: Sendable {
-  let onChange: @Sendable () -> Void
+private nonisolated enum BrightnessObserverRegistry {
+  private struct State {
+    var nextToken = 1
+    var handlers: [Int: @Sendable () -> Void] = [:]
+  }
 
-  init(onChange: @escaping @Sendable () -> Void) {
-    self.onChange = onChange
+  private static let state = Mutex(State())
+
+  static func register(_ handler: @escaping @Sendable () -> Void) -> UnsafeMutableRawPointer {
+    let token = state.withLock { state in
+      let token = state.nextToken
+      state.nextToken &+= 1
+      if state.nextToken == 0 {
+        state.nextToken = 1
+      }
+      state.handlers[token] = handler
+      return token
+    }
+    return UnsafeMutableRawPointer(bitPattern: token)!
+  }
+
+  static func unregister(_ pointer: UnsafeMutableRawPointer) {
+    let token = Int(bitPattern: pointer)
+    state.withLock { state in
+      _ = state.handlers.removeValue(forKey: token)
+    }
+  }
+
+  static func fire(_ pointer: UnsafeMutableRawPointer) {
+    let token = Int(bitPattern: pointer)
+    let handler = state.withLock { $0.handlers[token] }
+    handler?()
   }
 }

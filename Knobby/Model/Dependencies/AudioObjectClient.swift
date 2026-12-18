@@ -67,6 +67,7 @@ nonisolated struct AudioObjectClient: Sendable {
       return getPropertyData(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, &devicesSize, baseAddress)
     }
     guard deviceStatus == noErr else { return [] }
+    let actualCount = min(deviceCount, Int(devicesSize) / MemoryLayout<AudioDeviceID>.size)
 
     var defaultDeviceAddress = AudioObjectPropertyAddress(
       mSelector: kAudioHardwarePropertyDefaultOutputDevice,
@@ -79,7 +80,7 @@ nonisolated struct AudioObjectClient: Sendable {
       defaultDevice = .zero
     }
 
-    return deviceIDs.compactMap { deviceID -> Device? in
+    return deviceIDs.prefix(actualCount).compactMap { deviceID -> Device? in
       guard hasOutputChannels(deviceID), hasSettableVolume(deviceID), let name = deviceName(deviceID) else {
         return nil
       }

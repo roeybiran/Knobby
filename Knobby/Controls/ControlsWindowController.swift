@@ -91,6 +91,7 @@ final class ControlsWindowController: NSObject {
         guard
           let self,
           self.store.isVisible,
+          !(self.panel.firstResponder is NSSlider),
           let slider = self.controlsViewController?.firstSlider
         else { return }
 
@@ -119,7 +120,12 @@ final class ControlsWindowController: NSObject {
         self.panel.contentView?.layer?.removeAnimation(forKey: "transformAnim")
         self.controlsViewController?.resetControlsAnimation()
         self.panel.alphaValue = 1
-        NSApplication.shared.deactivate()
+        let hasOtherVisibleWindow = NSApplication.shared.windows.contains {
+          $0 !== self.panel && $0.isVisible && $0.canBecomeKey
+        }
+        if NSApplication.shared.keyWindow == nil, !hasOtherVisibleWindow {
+          NSApplication.shared.deactivate()
+        }
       }
     }
   }
