@@ -75,9 +75,9 @@ struct ControlsFeature {
 
   @Dependency(\.audioObjectClient) var audioObjectClient
   @Dependency(\.displayServicesClient) var displayServicesClient
-  @Dependency(\.displayScreenClient) var screenClient
+  @Dependency(\.displayScreenClient) var displayScreenClient
   @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
-  @Dependency(\.rbAgentWindowManagerClient) var windowManagerClient
+  @Dependency(\.rbAgentWindowManagerClient) var rbAgentWindowManagerClient
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -85,7 +85,7 @@ struct ControlsFeature {
       case .appLaunched:
         hotKeyManagerClient.start()
         let audioClient = audioObjectClient
-        let screenClient = screenClient
+        let screenClient = displayScreenClient
         let hotKeyManager = hotKeyManagerClient
         return .merge(
           refreshEffect(),
@@ -127,7 +127,7 @@ struct ControlsFeature {
 
       case .reopenRequested, .showRequested:
         state.isVisible = true
-        state.targetScreenFrame = windowManagerClient.getPreferredScreen()?.frame
+        state.targetScreenFrame = rbAgentWindowManagerClient.getPreferredScreen()?.frame
         if state.focusedKind == nil || state.controls[id: state.focusedKind!] == nil {
           state.focusedKind = state.controls.first?.id
         }
@@ -280,7 +280,7 @@ struct ControlsFeature {
   }
 
   private func refreshEffect() -> Effect<Action> {
-    let screens = screenClient.screens()
+    let screens = displayScreenClient.screens()
     let audioClient = audioObjectClient
     let brightnessClient = displayServicesClient
 

@@ -213,82 +213,80 @@ nonisolated struct AudioObjectClient: Sendable {
 // MARK: DependencyKey
 
 extension AudioObjectClient: DependencyKey {
-  static var liveValue: Self {
-    Self(
-      hasProperty: { AudioObjectHasProperty($0, $1) },
-      isPropertySettable: { AudioObjectIsPropertySettable($0, $1, $2) },
-      getPropertyDataSize: { AudioObjectGetPropertyDataSize($0, $1, 0, nil, $2) },
-      getPropertyData: { AudioObjectGetPropertyData($0, $1, 0, nil, $2, $3) },
-      setPropertyData: { AudioObjectSetPropertyData($0, $1, 0, nil, $2, $3) },
-      outputDeviceChanges: {
-        AsyncStream { continuation in
-          let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-listener")
-          let systemObject = AudioObjectID(kAudioObjectSystemObject)
-          var devicesAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain,
-          )
-          var defaultDeviceAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain,
-          )
-          let listener: AudioObjectPropertyListenerBlock = { _, _ in
-            continuation.yield()
-          }
-          AudioObjectAddPropertyListenerBlock(systemObject, &devicesAddress, queue, listener)
-          AudioObjectAddPropertyListenerBlock(systemObject, &defaultDeviceAddress, queue, listener)
-
-          let devicesAddrCopy = devicesAddress
-          let defaultAddrCopy = defaultDeviceAddress
-          nonisolated(unsafe) let listenerBox = listener
-          continuation.onTermination = { _ in
-            var devicesAddr = devicesAddrCopy
-            var defaultAddr = defaultAddrCopy
-            AudioObjectRemovePropertyListenerBlock(systemObject, &devicesAddr, queue, listenerBox)
-            AudioObjectRemovePropertyListenerBlock(systemObject, &defaultAddr, queue, listenerBox)
-          }
+  static let liveValue = Self(
+    hasProperty: { AudioObjectHasProperty($0, $1) },
+    isPropertySettable: { AudioObjectIsPropertySettable($0, $1, $2) },
+    getPropertyDataSize: { AudioObjectGetPropertyDataSize($0, $1, 0, nil, $2) },
+    getPropertyData: { AudioObjectGetPropertyData($0, $1, 0, nil, $2, $3) },
+    setPropertyData: { AudioObjectSetPropertyData($0, $1, 0, nil, $2, $3) },
+    outputDeviceChanges: {
+      AsyncStream { continuation in
+        let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-listener")
+        let systemObject = AudioObjectID(kAudioObjectSystemObject)
+        var devicesAddress = AudioObjectPropertyAddress(
+          mSelector: kAudioHardwarePropertyDevices,
+          mScope: kAudioObjectPropertyScopeGlobal,
+          mElement: kAudioObjectPropertyElementMain,
+        )
+        var defaultDeviceAddress = AudioObjectPropertyAddress(
+          mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+          mScope: kAudioObjectPropertyScopeGlobal,
+          mElement: kAudioObjectPropertyElementMain,
+        )
+        let listener: AudioObjectPropertyListenerBlock = { _, _ in
+          continuation.yield()
         }
-      },
-      volumeAndMuteChanges: { deviceIDs in
-        guard !deviceIDs.isEmpty else { return .never }
-        return AsyncStream { continuation in
-          let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-level-listener")
-          var volumeAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain,
-          )
-          var muteAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain,
-          )
-          let listener: AudioObjectPropertyListenerBlock = { _, _ in
-            continuation.yield()
-          }
+        AudioObjectAddPropertyListenerBlock(systemObject, &devicesAddress, queue, listener)
+        AudioObjectAddPropertyListenerBlock(systemObject, &defaultDeviceAddress, queue, listener)
 
+        let devicesAddrCopy = devicesAddress
+        let defaultAddrCopy = defaultDeviceAddress
+        nonisolated(unsafe) let listenerBox = listener
+        continuation.onTermination = { _ in
+          var devicesAddr = devicesAddrCopy
+          var defaultAddr = defaultAddrCopy
+          AudioObjectRemovePropertyListenerBlock(systemObject, &devicesAddr, queue, listenerBox)
+          AudioObjectRemovePropertyListenerBlock(systemObject, &defaultAddr, queue, listenerBox)
+        }
+      }
+    },
+    volumeAndMuteChanges: { deviceIDs in
+      guard !deviceIDs.isEmpty else { return .never }
+      return AsyncStream { continuation in
+        let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-level-listener")
+        var volumeAddress = AudioObjectPropertyAddress(
+          mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+          mScope: kAudioDevicePropertyScopeOutput,
+          mElement: kAudioObjectPropertyElementMain,
+        )
+        var muteAddress = AudioObjectPropertyAddress(
+          mSelector: kAudioDevicePropertyMute,
+          mScope: kAudioDevicePropertyScopeOutput,
+          mElement: kAudioObjectPropertyElementMain,
+        )
+        let listener: AudioObjectPropertyListenerBlock = { _, _ in
+          continuation.yield()
+        }
+
+        for deviceID in deviceIDs {
+          AudioObjectAddPropertyListenerBlock(deviceID, &volumeAddress, queue, listener)
+          AudioObjectAddPropertyListenerBlock(deviceID, &muteAddress, queue, listener)
+        }
+
+        let volumeAddrCopy = volumeAddress
+        let muteAddrCopy = muteAddress
+        nonisolated(unsafe) let listenerBox = listener
+        continuation.onTermination = { _ in
+          var volumeAddr = volumeAddrCopy
+          var muteAddr = muteAddrCopy
           for deviceID in deviceIDs {
-            AudioObjectAddPropertyListenerBlock(deviceID, &volumeAddress, queue, listener)
-            AudioObjectAddPropertyListenerBlock(deviceID, &muteAddress, queue, listener)
-          }
-
-          let volumeAddrCopy = volumeAddress
-          let muteAddrCopy = muteAddress
-          nonisolated(unsafe) let listenerBox = listener
-          continuation.onTermination = { _ in
-            var volumeAddr = volumeAddrCopy
-            var muteAddr = muteAddrCopy
-            for deviceID in deviceIDs {
-              AudioObjectRemovePropertyListenerBlock(deviceID, &volumeAddr, queue, listenerBox)
-              AudioObjectRemovePropertyListenerBlock(deviceID, &muteAddr, queue, listenerBox)
-            }
+            AudioObjectRemovePropertyListenerBlock(deviceID, &volumeAddr, queue, listenerBox)
+            AudioObjectRemovePropertyListenerBlock(deviceID, &muteAddr, queue, listenerBox)
           }
         }
-      },
-    )
-  }
+      }
+    },
+  )
 
   static let testValue = Self()
 }

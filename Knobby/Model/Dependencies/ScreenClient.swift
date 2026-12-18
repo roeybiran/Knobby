@@ -18,33 +18,31 @@ nonisolated struct ScreenClient: Sendable {
 // MARK: DependencyKey
 
 extension ScreenClient: DependencyKey {
-  static var liveValue: Self {
-    Self(
-      screens: {
-        NSScreen.screens.compactMap { screen in
-          guard
-            let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-          else { return nil }
-          return Screen(id: displayID, name: screen.localizedName)
-        }
-      },
-      screenParameterChanges: {
-        AsyncStream { continuation in
-          let task = Task {
-            for await _ in NotificationCenter.default.notifications(
-              named: NSApplication.didChangeScreenParametersNotification
-            ) {
-              continuation.yield()
-            }
-            continuation.finish()
+  static let liveValue = Self(
+    screens: {
+      NSScreen.screens.compactMap { screen in
+        guard
+          let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        else { return nil }
+        return Screen(id: displayID, name: screen.localizedName)
+      }
+    },
+    screenParameterChanges: {
+      AsyncStream { continuation in
+        let task = Task {
+          for await _ in NotificationCenter.default.notifications(
+            named: NSApplication.didChangeScreenParametersNotification
+          ) {
+            continuation.yield()
           }
-          continuation.onTermination = { _ in
-            task.cancel()
-          }
+          continuation.finish()
         }
-      },
-    )
-  }
+        continuation.onTermination = { _ in
+          task.cancel()
+        }
+      }
+    },
+  )
 
   static let testValue = Self()
 }

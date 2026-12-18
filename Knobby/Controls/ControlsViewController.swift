@@ -261,7 +261,7 @@ final class ControlsViewController: NSViewController {
     let config = NSImage.SymbolConfiguration(textStyle: .body)
     let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Menu")?
       .withSymbolConfiguration(config)
-    let button = NSButton(image: image ?? .init(), target: self, action: #selector(showGeneralMenu(_:)))
+    let button = NSButton(image: image ?? NSImage(), target: self, action: #selector(showGeneralMenu(_:)))
     button.isBordered = false
     button.contentTintColor = .CONTROLS_MENU_BUTTON_TINT
     button.refusesFirstResponder = true

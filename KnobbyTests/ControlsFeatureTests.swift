@@ -121,7 +121,7 @@ struct ControlsFeatureTests {
       ControlsFeature()
     } withDependencies: {
       $0.audioObjectClient = .mock()
-      $0.displayScreenClient.screens = { [.init(id: 10, name: "Display")] }
+      $0.displayScreenClient.screens = { [ScreenClient.Screen(id: 10, name: "Display")] }
       $0.displayServicesClient.getBrightness = { _ in brightness.withLock { $0 } }
       $0.displayServicesClient.brightnessChanges = { ids in
         ids == [10] ? brightnessStream : .never

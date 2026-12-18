@@ -78,8 +78,8 @@ final class ControlsWindowController: NSObject {
     panel.makeFirstResponder(nil)
 
     if let targetView = panel.contentView, let targetLayer = targetView.layer {
-      targetLayer.anchorPoint = .init(x: 0.5, y: 1)
-      targetLayer.position = .init(x: targetView.frame.midX, y: targetView.frame.maxY)
+      targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
+      targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
       targetLayer.add(showScaleAnimation, forKey: "transformAnim")
     }
     controlsViewController?.animateControlsIn()
@@ -103,8 +103,8 @@ final class ControlsWindowController: NSObject {
     panel.makeFirstResponder(nil)
 
     if let targetView = panel.contentView, let targetLayer = targetView.layer {
-      targetLayer.anchorPoint = .init(x: 0.5, y: 1)
-      targetLayer.position = .init(x: targetView.frame.midX, y: targetView.frame.maxY)
+      targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
+      targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
       targetLayer.add(hideScaleAnimation, forKey: "transformAnim")
     }
     controlsViewController?.animateControlsOut()
