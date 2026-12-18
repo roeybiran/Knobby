@@ -19,6 +19,13 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
         ),
       ],
       websiteURL: URL(string: "https://github.com/roeybiran/Knobby")!,
+      acknowledgements: [
+        Acknowledgement(name: "Sparkle", url: URL(string: "https://github.com/sparkle-project/Sparkle")!),
+        Acknowledgement(
+          name: "The Composable Architecture",
+          url: URL(string: "https://github.com/pointfreeco/swift-composable-architecture")!,
+        ),
+      ],
       leadingGeneralSettingsView: SettingsView(),
       showsPreferredScreenSetting: true,
     )
