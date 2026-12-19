@@ -21,7 +21,7 @@ enum HotKeyMigration {
     defer { userDefaults.removeObject(forKey: legacyToggleKnobbyKey) }
 
     guard
-      hotKeyManager.status(.toggleKnobby) == nil,
+      hotKeyManager.status(id: .toggleKnobby) == nil,
       let json = userDefaults.string(forKey: legacyToggleKnobbyKey),
       let data = json.data(using: .utf8),
       let legacy = try? JSONDecoder().decode(LegacyShortcut.self, from: data),
@@ -29,6 +29,6 @@ enum HotKeyMigration {
     else { return }
 
     let hotKey = HotKey(key: key, modifiers: Modifiers(carbon: legacy.carbonModifiers))
-    hotKeyManager.register(hotKey, .toggleKnobby)
+    hotKeyManager.register(hotKey: hotKey, id: .toggleKnobby)
   }
 }

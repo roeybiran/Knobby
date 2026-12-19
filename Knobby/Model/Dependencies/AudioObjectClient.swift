@@ -57,14 +57,23 @@ nonisolated struct AudioObjectClient: Sendable {
 
     var devicesSize = UInt32.zero
     guard
-      getPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, &devicesSize) == noErr
+      getPropertyDataSize(
+        objectID: AudioObjectID(kAudioObjectSystemObject),
+        address: &devicesAddress,
+        outDataSize: &devicesSize,
+      ) == noErr
     else { return [] }
 
     let deviceCount = Int(devicesSize) / MemoryLayout<AudioDeviceID>.size
     var deviceIDs = [AudioDeviceID](repeating: 0, count: deviceCount)
     let deviceStatus = deviceIDs.withUnsafeMutableBytes { bytes -> OSStatus in
       guard let baseAddress = bytes.baseAddress else { return noErr }
-      return getPropertyData(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, &devicesSize, baseAddress)
+      return getPropertyData(
+        objectID: AudioObjectID(kAudioObjectSystemObject),
+        address: &devicesAddress,
+        ioDataSize: &devicesSize,
+        outData: baseAddress,
+      )
     }
     guard deviceStatus == noErr else { return [] }
     let actualCount = min(deviceCount, Int(devicesSize) / MemoryLayout<AudioDeviceID>.size)
@@ -76,7 +85,14 @@ nonisolated struct AudioObjectClient: Sendable {
     )
     var defaultDevice = AudioDeviceID.zero
     var defaultDeviceSize = UInt32(MemoryLayout.size(ofValue: defaultDevice))
-    if getPropertyData(AudioObjectID(kAudioObjectSystemObject), &defaultDeviceAddress, &defaultDeviceSize, &defaultDevice) != noErr {
+    if
+      getPropertyData(
+        objectID: AudioObjectID(kAudioObjectSystemObject),
+        address: &defaultDeviceAddress,
+        ioDataSize: &defaultDeviceSize,
+        outData: &defaultDevice,
+      ) != noErr
+    {
       defaultDevice = .zero
     }
 
@@ -102,7 +118,9 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard getPropertyData(deviceID, &address, &volumeSize, &volume) == noErr else { return .zero }
+    guard
+      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &volumeSize, outData: &volume) == noErr
+    else { return .zero }
     return volume
   }
 
@@ -114,7 +132,7 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    _ = setPropertyData(deviceID, &address, volumeSize, &clampedVolume)
+    _ = setPropertyData(objectID: deviceID, address: &address, inDataSize: volumeSize, inData: &clampedVolume)
 
     if clampedVolume > .zero {
       setMuted(false, for: deviceID)
@@ -127,11 +145,13 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(deviceID, &address) else { return false }
+    guard hasProperty(objectID: deviceID, address: &address) else { return false }
 
     var muted = UInt32.zero
     var muteSize = UInt32(MemoryLayout.size(ofValue: muted))
-    guard getPropertyData(deviceID, &address, &muteSize, &muted) == noErr else { return false }
+    guard
+      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &muteSize, outData: &muted) == noErr
+    else { return false }
     return muted != .zero
   }
 
@@ -141,16 +161,19 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(deviceID, &address) else { return }
+    guard hasProperty(objectID: deviceID, address: &address) else { return }
 
     var isSettable = DarwinBoolean(false)
-    guard isPropertySettable(deviceID, &address, &isSettable) == noErr, isSettable.boolValue else {
+    guard
+      isPropertySettable(objectID: deviceID, address: &address, isSettable: &isSettable) == noErr,
+      isSettable.boolValue
+    else {
       return
     }
 
     var value: UInt32 = muted ? 1 : 0
     let size = UInt32(MemoryLayout.size(ofValue: value))
-    _ = setPropertyData(deviceID, &address, size, &value)
+    _ = setPropertyData(objectID: deviceID, address: &address, inDataSize: size, inData: &value)
   }
 
   // MARK: Private helpers
@@ -161,11 +184,11 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(deviceID, &address) else { return false }
+    guard hasProperty(objectID: deviceID, address: &address) else { return false }
 
     var size = UInt32.zero
     guard
-      getPropertyDataSize(deviceID, &address, &size) == noErr,
+      getPropertyDataSize(objectID: deviceID, address: &address, outDataSize: &size) == noErr,
       Int(size) >= MemoryLayout<AudioBufferList>.size
     else { return false }
 
@@ -177,7 +200,7 @@ nonisolated struct AudioObjectClient: Sendable {
 
     guard
       let baseAddress = buffer.baseAddress,
-      getPropertyData(deviceID, &address, &size, baseAddress) == noErr
+      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &size, outData: baseAddress) == noErr
     else { return false }
 
     let bufferList = baseAddress.assumingMemoryBound(to: AudioBufferList.self)
@@ -190,10 +213,10 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(deviceID, &address) else { return false }
+    guard hasProperty(objectID: deviceID, address: &address) else { return false }
 
     var isSettable = DarwinBoolean(false)
-    return isPropertySettable(deviceID, &address, &isSettable) == noErr && isSettable.boolValue
+    return isPropertySettable(objectID: deviceID, address: &address, isSettable: &isSettable) == noErr && isSettable.boolValue
   }
 
   private func deviceName(_ deviceID: AudioDeviceID) -> String? {
@@ -204,7 +227,10 @@ nonisolated struct AudioObjectClient: Sendable {
     )
     var name: Unmanaged<CFString>?
     var size = UInt32(MemoryLayout.size(ofValue: name))
-    guard getPropertyData(deviceID, &address, &size, &name) == noErr, let name else {
+    guard
+      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &size, outData: &name) == noErr,
+      let name
+    else {
       return nil
     }
     return name.takeRetainedValue() as String

@@ -230,13 +230,13 @@ struct ControlsFeature {
 
     return .merge(
       .run { send in
-        for await _ in audioClient.volumeAndMuteChanges(audioIDs) {
+        for await _ in audioClient.volumeAndMuteChanges(deviceIDs: audioIDs) {
           await send(.externalLevelChanged)
         }
       }
       .cancellable(id: CancelID.observeAudioLevels, cancelInFlight: true),
       .run { send in
-        for await _ in brightnessClient.brightnessChanges(displayIDs) {
+        for await _ in brightnessClient.brightnessChanges(displayIDs: displayIDs) {
           await send(.externalLevelChanged)
         }
       }
@@ -275,7 +275,7 @@ struct ControlsFeature {
         .cancel(id: CancelID.debouncedRefresh),
         .cancel(id: CancelID.refresh),
         .run { _ in
-          brightnessClient.setBrightness(displayID, clamped)
+          brightnessClient.setBrightness(displayID: displayID, value: clamped)
         },
       )
     }
@@ -335,7 +335,7 @@ struct ControlsFeature {
       )
     }
     let displayControls = screens.compactMap { screen -> DeviceControl? in
-      guard let brightness = brightnessClient.getBrightness(screen.id) else { return nil }
+      guard let brightness = brightnessClient.getBrightness(displayID: screen.id) else { return nil }
       return DeviceControl(
         kind: .display(screen.id),
         deviceName: screen.name,
