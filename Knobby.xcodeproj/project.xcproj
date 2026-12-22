@@ -23,9 +23,13 @@
       "version": {
         "up-to-next-major-version": "0.10.6",
       },
+    }, {
+      "kind": "local",
+      "path": "Packages/Core",
     },
   ],
   "files": [
+    { "kind": "folder", "path": "Packages" },
     {
       "kind": "folder",
       "path": "Knobby",
@@ -59,6 +63,10 @@
       ],
       "package-product-members": [
         {
+          "package": "Core",
+          "product-name": "Core",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "RBKit",
           "product-name": "HotKeyRecorder",
           "build-phase": { "build-phase": "frameworks" },
