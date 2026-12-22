@@ -80,7 +80,7 @@ struct ControlsFeature {
   @Dependency(\.displayServicesClient) var displayServicesClient
   @Dependency(\.displayScreenClient) var displayScreenClient
   @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
-  @Dependency(\.rbAgentWindowManagerClient) var rbAgentWindowManagerClient
+  @Dependency(\.preferredScreenClient) var preferredScreenClient
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
@@ -131,7 +131,7 @@ struct ControlsFeature {
 
       case .reopenRequested, .showRequested:
         state.isVisible = true
-        state.targetScreenFrame = rbAgentWindowManagerClient.getPreferredScreen()?.frame
+        state.targetScreenFrame = preferredScreenClient.preferredScreen()?.frame
         if state.focusedKind == nil || state.controls[id: state.focusedKind!] == nil {
           state.focusedKind = state.controls.first?.id
         }

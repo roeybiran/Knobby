@@ -28,7 +28,7 @@ struct ControlsFeatureTests {
       $0.hotKeyManagerClient.start = { started.withLock { $0 = true } }
       $0.hotKeyManagerClient.stop = { stopped.withLock { $0 = true } }
       $0.hotKeyManagerClient.presses = { _ in pressStream }
-      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
+      $0.preferredScreenClient.preferredScreen = { nil }
     }
 
     await store.send(.appLaunched)
@@ -127,7 +127,7 @@ struct ControlsFeatureTests {
       $0.displayServicesClient.brightnessChanges = { ids in
         ids == [10] ? brightnessStream : .never
       }
-      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
+      $0.preferredScreenClient.preferredScreen = { nil }
     }
 
     await store.send(.showRequested) {
@@ -178,7 +178,7 @@ struct ControlsFeatureTests {
       $0.displayServicesClient.brightnessChanges = { ids in
         ids == [10] ? brightnessStream : .never
       }
-      $0.rbAgentWindowManagerClient.getPreferredScreen = { nil }
+      $0.preferredScreenClient.preferredScreen = { nil }
     }
 
     await store.send(.showRequested) {
