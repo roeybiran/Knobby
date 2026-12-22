@@ -1,27 +1,6 @@
-import AudioToolbox
-import CoreGraphics
-import Foundation
+import Core
 
-nonisolated struct DeviceControl: Identifiable, Hashable, Sendable {
-  enum Kind: Hashable, Sendable {
-    case audioOutput(AudioDeviceID)
-    case display(CGDirectDisplayID)
-  }
-
-  let kind: Kind
-  let deviceName: String
-  var currentValue: Float
-  var isMuted = false
-
-  var id: Kind {
-    kind
-  }
-
-  var isAudio: Bool {
-    if case .audioOutput = kind { return true }
-    return false
-  }
-
+extension DeviceControl {
   var imageName: String {
     switch kind {
     case .audioOutput:

@@ -6,7 +6,7 @@ import Synchronization
 // MARK: - DisplayServicesClient
 
 @DependencyClient
-nonisolated struct DisplayServicesClient: Sendable {
+struct DisplayServicesClient: Sendable {
   var getBrightness: @Sendable (_ displayID: CGDirectDisplayID) -> Float? = { _ in nil }
   var setBrightness: @Sendable (_ displayID: CGDirectDisplayID, _ value: Float) -> Void
   var brightnessChanges: @Sendable (_ displayIDs: [CGDirectDisplayID]) -> AsyncStream<Void> = { _ in .never }
@@ -62,7 +62,7 @@ extension DisplayServicesClient: DependencyKey {
 }
 
 extension DependencyValues {
-  nonisolated var displayServicesClient: DisplayServicesClient {
+  var displayServicesClient: DisplayServicesClient {
     get { self[DisplayServicesClient.self] }
     set { self[DisplayServicesClient.self] = newValue }
   }
@@ -70,7 +70,7 @@ extension DependencyValues {
 
 // MARK: - BrightnessObserverRegistry
 
-private nonisolated enum BrightnessObserverRegistry {
+private enum BrightnessObserverRegistry {
   private struct State {
     var nextToken = 1
     var handlers: [Int: @Sendable () -> Void] = [:]

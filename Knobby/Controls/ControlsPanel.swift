@@ -14,7 +14,7 @@ final class ControlsPanel: NSPanel {
     panel.hidesOnDeactivate = false
     panel.identifier = .mainWindow
     panel.level = .screenSaver
-    panel.title = appName
+    panel.title = .APP_NAME
     panel.styleMask = [.utilityWindow, .nonactivatingPanel, .closable, .fullSizeContentView]
     panel.hasShadow = false
     panel.backgroundColor = .clear

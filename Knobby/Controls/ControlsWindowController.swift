@@ -47,7 +47,7 @@ final class ControlsWindowController: NSObject {
   }
 
   private let showScaleAnimation: CASpringAnimation = {
-    let animation = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.3)
+    let animation = CASpringAnimation(perceptualDuration: .PANEL_SHOW_DURATION, bounce: .PANEL_SHOW_BOUNCE)
     animation.keyPath = "transform.scale"
     animation.fromValue = 0.001
     animation.toValue = 1.0
@@ -55,7 +55,7 @@ final class ControlsWindowController: NSObject {
   }()
 
   private let hideScaleAnimation: CASpringAnimation = {
-    let animation = CASpringAnimation(perceptualDuration: 0.25, bounce: 0)
+    let animation = CASpringAnimation(perceptualDuration: .PANEL_HIDE_DURATION, bounce: 0)
     animation.keyPath = "transform.scale"
     animation.fromValue = 1.0
     animation.toValue = 0.001
@@ -80,11 +80,11 @@ final class ControlsWindowController: NSObject {
     if let targetView = panel.contentView, let targetLayer = targetView.layer {
       targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
       targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
-      targetLayer.add(showScaleAnimation, forKey: "transformAnim")
+      targetLayer.add(showScaleAnimation, forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
     }
     controlsViewController?.animateControlsIn()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.3
+      context.duration = .PANEL_SHOW_DURATION
       panel.animator().alphaValue = 1
     } completionHandler: { [weak self] in
       Task { @MainActor in
@@ -106,18 +106,18 @@ final class ControlsWindowController: NSObject {
     if let targetView = panel.contentView, let targetLayer = targetView.layer {
       targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
       targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
-      targetLayer.add(hideScaleAnimation, forKey: "transformAnim")
+      targetLayer.add(hideScaleAnimation, forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
     }
     controlsViewController?.animateControlsOut()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.25
+      context.duration = .PANEL_HIDE_DURATION
       panel.animator().alphaValue = 0
     } completionHandler: { [weak self] in
       Task { @MainActor in
         // Knobby may have been shown again while the hide animation was running.
         guard let self, !self.store.isVisible else { return }
         self.panel.orderOut(nil)
-        self.panel.contentView?.layer?.removeAnimation(forKey: "transformAnim")
+        self.panel.contentView?.layer?.removeAnimation(forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
         self.controlsViewController?.resetControlsAnimation()
         self.panel.alphaValue = 1
         let hasOtherVisibleWindow = NSApplication.shared.windows.contains {

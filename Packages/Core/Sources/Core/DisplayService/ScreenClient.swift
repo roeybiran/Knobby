@@ -5,7 +5,7 @@ import DependenciesMacros
 // MARK: - ScreenClient
 
 @DependencyClient
-nonisolated struct ScreenClient: Sendable {
+struct ScreenClient: Sendable {
   struct Screen: Identifiable, Hashable, Sendable {
     let id: CGDirectDisplayID
     let name: String
@@ -48,7 +48,7 @@ extension ScreenClient: DependencyKey {
 }
 
 extension DependencyValues {
-  nonisolated var displayScreenClient: ScreenClient {
+  var displayScreenClient: ScreenClient {
     get { self[ScreenClient.self] }
     set { self[ScreenClient.self] = newValue }
   }

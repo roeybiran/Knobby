@@ -1,7 +1,7 @@
 import CoreGraphics
 import Darwin
 
-nonisolated enum DisplayServices {
+enum DisplayServices {
   typealias GetBrightnessFunc = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
   typealias SetBrightnessFunc = @convention(c) (CGDirectDisplayID, Float) -> Int32
   typealias BrightnessCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
@@ -16,7 +16,7 @@ nonisolated enum DisplayServices {
   ) -> Int32
 
   private nonisolated(unsafe) static let handle: UnsafeMutableRawPointer? = dlopen(
-    "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
+    String.DISPLAY_SERVICES_FRAMEWORK_PATH,
     RTLD_LAZY,
   )
 

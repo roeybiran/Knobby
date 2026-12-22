@@ -6,7 +6,7 @@ import Foundation
 // MARK: - AudioObjectClient
 
 @DependencyClient
-nonisolated struct AudioObjectClient: Sendable {
+struct AudioObjectClient: Sendable {
   struct Device: Identifiable, Hashable, Sendable {
     let id: AudioDeviceID
     let name: String
@@ -46,8 +46,6 @@ nonisolated struct AudioObjectClient: Sendable {
   var outputDeviceChanges: @Sendable () -> AsyncStream<Void> = { .never }
   var volumeAndMuteChanges: @Sendable (_ deviceIDs: [AudioDeviceID]) -> AsyncStream<Void> = { _ in .never }
 
-  // MARK: Domain helpers built on raw CoreAudio primitives
-
   func outputDevices() -> [Device] {
     var devicesAddress = AudioObjectPropertyAddress(
       mSelector: kAudioHardwarePropertyDevices,
@@ -57,23 +55,14 @@ nonisolated struct AudioObjectClient: Sendable {
 
     var devicesSize = UInt32.zero
     guard
-      getPropertyDataSize(
-        objectID: AudioObjectID(kAudioObjectSystemObject),
-        address: &devicesAddress,
-        outDataSize: &devicesSize,
-      ) == noErr
+      getPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, &devicesSize) == noErr
     else { return [] }
 
     let deviceCount = Int(devicesSize) / MemoryLayout<AudioDeviceID>.size
     var deviceIDs = [AudioDeviceID](repeating: 0, count: deviceCount)
     let deviceStatus = deviceIDs.withUnsafeMutableBytes { bytes -> OSStatus in
       guard let baseAddress = bytes.baseAddress else { return noErr }
-      return getPropertyData(
-        objectID: AudioObjectID(kAudioObjectSystemObject),
-        address: &devicesAddress,
-        ioDataSize: &devicesSize,
-        outData: baseAddress,
-      )
+      return getPropertyData(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, &devicesSize, baseAddress)
     }
     guard deviceStatus == noErr else { return [] }
     let actualCount = min(deviceCount, Int(devicesSize) / MemoryLayout<AudioDeviceID>.size)
@@ -85,14 +74,7 @@ nonisolated struct AudioObjectClient: Sendable {
     )
     var defaultDevice = AudioDeviceID.zero
     var defaultDeviceSize = UInt32(MemoryLayout.size(ofValue: defaultDevice))
-    if
-      getPropertyData(
-        objectID: AudioObjectID(kAudioObjectSystemObject),
-        address: &defaultDeviceAddress,
-        ioDataSize: &defaultDeviceSize,
-        outData: &defaultDevice,
-      ) != noErr
-    {
+    if getPropertyData(AudioObjectID(kAudioObjectSystemObject), &defaultDeviceAddress, &defaultDeviceSize, &defaultDevice) != noErr {
       defaultDevice = .zero
     }
 
@@ -118,9 +100,7 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard
-      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &volumeSize, outData: &volume) == noErr
-    else { return .zero }
+    guard getPropertyData(deviceID, &address, &volumeSize, &volume) == noErr else { return .zero }
     return volume
   }
 
@@ -132,7 +112,7 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    _ = setPropertyData(objectID: deviceID, address: &address, inDataSize: volumeSize, inData: &clampedVolume)
+    _ = setPropertyData(deviceID, &address, volumeSize, &clampedVolume)
 
     if clampedVolume > .zero {
       setMuted(false, for: deviceID)
@@ -145,13 +125,11 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(objectID: deviceID, address: &address) else { return false }
+    guard hasProperty(deviceID, &address) else { return false }
 
     var muted = UInt32.zero
     var muteSize = UInt32(MemoryLayout.size(ofValue: muted))
-    guard
-      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &muteSize, outData: &muted) == noErr
-    else { return false }
+    guard getPropertyData(deviceID, &address, &muteSize, &muted) == noErr else { return false }
     return muted != .zero
   }
 
@@ -161,22 +139,17 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(objectID: deviceID, address: &address) else { return }
+    guard hasProperty(deviceID, &address) else { return }
 
     var isSettable = DarwinBoolean(false)
-    guard
-      isPropertySettable(objectID: deviceID, address: &address, isSettable: &isSettable) == noErr,
-      isSettable.boolValue
-    else {
+    guard isPropertySettable(deviceID, &address, &isSettable) == noErr, isSettable.boolValue else {
       return
     }
 
     var value: UInt32 = muted ? 1 : 0
     let size = UInt32(MemoryLayout.size(ofValue: value))
-    _ = setPropertyData(objectID: deviceID, address: &address, inDataSize: size, inData: &value)
+    _ = setPropertyData(deviceID, &address, size, &value)
   }
-
-  // MARK: Private helpers
 
   private func hasOutputChannels(_ deviceID: AudioDeviceID) -> Bool {
     var address = AudioObjectPropertyAddress(
@@ -184,11 +157,11 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(objectID: deviceID, address: &address) else { return false }
+    guard hasProperty(deviceID, &address) else { return false }
 
     var size = UInt32.zero
     guard
-      getPropertyDataSize(objectID: deviceID, address: &address, outDataSize: &size) == noErr,
+      getPropertyDataSize(deviceID, &address, &size) == noErr,
       Int(size) >= MemoryLayout<AudioBufferList>.size
     else { return false }
 
@@ -200,7 +173,7 @@ nonisolated struct AudioObjectClient: Sendable {
 
     guard
       let baseAddress = buffer.baseAddress,
-      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &size, outData: baseAddress) == noErr
+      getPropertyData(deviceID, &address, &size, baseAddress) == noErr
     else { return false }
 
     let bufferList = baseAddress.assumingMemoryBound(to: AudioBufferList.self)
@@ -213,10 +186,10 @@ nonisolated struct AudioObjectClient: Sendable {
       mScope: kAudioDevicePropertyScopeOutput,
       mElement: kAudioObjectPropertyElementMain,
     )
-    guard hasProperty(objectID: deviceID, address: &address) else { return false }
+    guard hasProperty(deviceID, &address) else { return false }
 
     var isSettable = DarwinBoolean(false)
-    return isPropertySettable(objectID: deviceID, address: &address, isSettable: &isSettable) == noErr && isSettable.boolValue
+    return isPropertySettable(deviceID, &address, &isSettable) == noErr && isSettable.boolValue
   }
 
   private func deviceName(_ deviceID: AudioDeviceID) -> String? {
@@ -227,10 +200,7 @@ nonisolated struct AudioObjectClient: Sendable {
     )
     var name: Unmanaged<CFString>?
     var size = UInt32(MemoryLayout.size(ofValue: name))
-    guard
-      getPropertyData(objectID: deviceID, address: &address, ioDataSize: &size, outData: &name) == noErr,
-      let name
-    else {
+    guard getPropertyData(deviceID, &address, &size, &name) == noErr, let name else {
       return nil
     }
     return name.takeRetainedValue() as String
@@ -248,7 +218,7 @@ extension AudioObjectClient: DependencyKey {
     setPropertyData: { AudioObjectSetPropertyData($0, $1, 0, nil, $2, $3) },
     outputDeviceChanges: {
       AsyncStream { continuation in
-        let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-listener")
+        let queue = DispatchQueue(label: .AUDIO_DEVICE_LISTENER_QUEUE_LABEL)
         let systemObject = AudioObjectID(kAudioObjectSystemObject)
         var devicesAddress = AudioObjectPropertyAddress(
           mSelector: kAudioHardwarePropertyDevices,
@@ -280,7 +250,7 @@ extension AudioObjectClient: DependencyKey {
     volumeAndMuteChanges: { deviceIDs in
       guard !deviceIDs.isEmpty else { return .never }
       return AsyncStream { continuation in
-        let queue = DispatchQueue(label: "com.roeybiran.knobby.audio-level-listener")
+        let queue = DispatchQueue(label: .AUDIO_LEVEL_LISTENER_QUEUE_LABEL)
         var volumeAddress = AudioObjectPropertyAddress(
           mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
           mScope: kAudioDevicePropertyScopeOutput,
@@ -319,7 +289,7 @@ extension AudioObjectClient: DependencyKey {
 }
 
 extension DependencyValues {
-  nonisolated var audioObjectClient: AudioObjectClient {
+  var audioObjectClient: AudioObjectClient {
     get { self[AudioObjectClient.self] }
     set { self[AudioObjectClient.self] = newValue }
   }

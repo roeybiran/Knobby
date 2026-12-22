@@ -1,4 +1,5 @@
 import AppKit
+import Core
 
 final class ControlRowView: NSView {
 

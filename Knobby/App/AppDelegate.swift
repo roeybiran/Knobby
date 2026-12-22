@@ -10,21 +10,18 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   override func makeRBMenuBarAppConfig() -> RBMenuBarAppConfig<SettingsView, EmptyView> {
     RBMenuBarAppConfig(
-      statusItemImage: .named("MenuBarExtra"),
+      statusItemImage: .named(.STATUS_ITEM_IMAGE_NAME),
       menuItems: [
         NSMenuItem(
-          "Toggle \(appName)",
+          "Toggle \(String.APP_NAME)",
           selector: #selector(toggleKnobby(_:)),
           target: self,
         ),
       ],
-      websiteURL: URL(string: "https://github.com/roeybiran/Knobby")!,
+      websiteURL: .WEBSITE,
       acknowledgements: [
-        Acknowledgement(name: "Sparkle", url: URL(string: "https://github.com/sparkle-project/Sparkle")!),
-        Acknowledgement(
-          name: "The Composable Architecture",
-          url: URL(string: "https://github.com/pointfreeco/swift-composable-architecture")!,
-        ),
+        Acknowledgement(name: "Sparkle", url: .SPARKLE_REPO),
+        Acknowledgement(name: "The Composable Architecture", url: .TCA_REPO),
       ],
       leadingGeneralSettingsView: SettingsView(),
       showsPreferredScreenSetting: true,

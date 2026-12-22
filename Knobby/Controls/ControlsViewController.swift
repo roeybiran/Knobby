@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import ComposableArchitecture
+import Core
 import CoreImage
 import Foundation
 
@@ -129,24 +130,24 @@ final class ControlsViewController: NSViewController {
     controlsAnimationID += 1
     let animationID = controlsAnimationID
 
-    let isInterrupting = layer.animation(forKey: Self.controlsOpacityAnimationKey) != nil
-      || layer.animation(forKey: Self.controlsBlurAnimationKey) != nil
+    let isInterrupting = layer.animation(forKey: .CONTROLS_OPACITY_ANIMATION_KEY) != nil
+      || layer.animation(forKey: .CONTROLS_BLUR_ANIMATION_KEY) != nil
     let fromOpacity: Float = isInterrupting
       ? (layer.presentation()?.opacity ?? layer.opacity)
       : 0
     let fromBlur: CGFloat = isInterrupting
-      ? ((layer.presentation()?.value(forKeyPath: Self.controlsBlurKeyPath) as? CGFloat) ?? Self.controlsBlurRadius)
-      : Self.controlsBlurRadius
+      ? ((layer.presentation()?.value(forKeyPath: .CONTROLS_BLUR_KEY_PATH) as? CGFloat) ?? .CONTROLS_BLUR_RADIUS)
+      : .CONTROLS_BLUR_RADIUS
 
-    let delay: CFTimeInterval = isInterrupting ? 0 : 0.04
-    let duration: CFTimeInterval = isInterrupting ? 0.22 : 0.26
+    let delay: CFTimeInterval = isInterrupting ? 0 : .CONTROLS_IN_DELAY
+    let duration: CFTimeInterval = isInterrupting ? .CONTROLS_IN_INTERRUPTED_DURATION : .CONTROLS_IN_DURATION
 
     attachControlsBlurFilter(radius: 0)
 
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     layer.opacity = 1
-    layer.setValue(0, forKeyPath: Self.controlsBlurKeyPath)
+    layer.setValue(0, forKeyPath: .CONTROLS_BLUR_KEY_PATH)
     CATransaction.commit()
 
     CATransaction.begin()
@@ -166,9 +167,9 @@ final class ControlsViewController: NSViewController {
       opacityAnimation.beginTime = CACurrentMediaTime() + delay
       opacityAnimation.fillMode = .backwards
     }
-    layer.add(opacityAnimation, forKey: Self.controlsOpacityAnimationKey)
+    layer.add(opacityAnimation, forKey: .CONTROLS_OPACITY_ANIMATION_KEY)
 
-    let blurAnimation = CABasicAnimation(keyPath: Self.controlsBlurKeyPath)
+    let blurAnimation = CABasicAnimation(keyPath: .CONTROLS_BLUR_KEY_PATH)
     blurAnimation.fromValue = fromBlur
     blurAnimation.toValue = CGFloat(0)
     blurAnimation.duration = duration
@@ -177,7 +178,7 @@ final class ControlsViewController: NSViewController {
       blurAnimation.beginTime = CACurrentMediaTime() + delay
       blurAnimation.fillMode = .backwards
     }
-    layer.add(blurAnimation, forKey: Self.controlsBlurAnimationKey)
+    layer.add(blurAnimation, forKey: .CONTROLS_BLUR_ANIMATION_KEY)
 
     CATransaction.commit()
   }
@@ -187,38 +188,36 @@ final class ControlsViewController: NSViewController {
     controlsAnimationID += 1
 
     let fromOpacity = layer.presentation()?.opacity ?? layer.opacity
-    let fromBlur = (layer.presentation()?.value(forKeyPath: Self.controlsBlurKeyPath) as? CGFloat) ?? 0
+    let fromBlur = (layer.presentation()?.value(forKeyPath: .CONTROLS_BLUR_KEY_PATH) as? CGFloat) ?? 0
 
-    attachControlsBlurFilter(radius: Self.controlsBlurRadius)
+    attachControlsBlurFilter(radius: .CONTROLS_BLUR_RADIUS)
 
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     layer.opacity = 0
-    layer.setValue(Self.controlsBlurRadius, forKeyPath: Self.controlsBlurKeyPath)
+    layer.setValue(CGFloat.CONTROLS_BLUR_RADIUS, forKeyPath: .CONTROLS_BLUR_KEY_PATH)
     CATransaction.commit()
-
-    let duration: CFTimeInterval = 0.16
 
     let opacityAnimation = CABasicAnimation(keyPath: "opacity")
     opacityAnimation.fromValue = fromOpacity
     opacityAnimation.toValue = Float(0)
-    opacityAnimation.duration = duration
+    opacityAnimation.duration = .CONTROLS_OUT_DURATION
     opacityAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    layer.add(opacityAnimation, forKey: Self.controlsOpacityAnimationKey)
+    layer.add(opacityAnimation, forKey: .CONTROLS_OPACITY_ANIMATION_KEY)
 
-    let blurAnimation = CABasicAnimation(keyPath: Self.controlsBlurKeyPath)
+    let blurAnimation = CABasicAnimation(keyPath: .CONTROLS_BLUR_KEY_PATH)
     blurAnimation.fromValue = fromBlur
-    blurAnimation.toValue = Self.controlsBlurRadius
-    blurAnimation.duration = duration
+    blurAnimation.toValue = CGFloat.CONTROLS_BLUR_RADIUS
+    blurAnimation.duration = .CONTROLS_OUT_DURATION
     blurAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    layer.add(blurAnimation, forKey: Self.controlsBlurAnimationKey)
+    layer.add(blurAnimation, forKey: .CONTROLS_BLUR_ANIMATION_KEY)
   }
 
   func resetControlsAnimation() {
     controlsAnimationID += 1
     guard let layer = contentContainer.layer else { return }
-    layer.removeAnimation(forKey: Self.controlsOpacityAnimationKey)
-    layer.removeAnimation(forKey: Self.controlsBlurAnimationKey)
+    layer.removeAnimation(forKey: .CONTROLS_OPACITY_ANIMATION_KEY)
+    layer.removeAnimation(forKey: .CONTROLS_BLUR_ANIMATION_KEY)
     contentContainer.contentFilters = []
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -227,12 +226,6 @@ final class ControlsViewController: NSViewController {
   }
 
   // MARK: Private
-
-  private static let controlsBlurFilterName = "controlsBlur"
-  private static let controlsBlurKeyPath = "filters.controlsBlur.inputRadius"
-  private static let controlsBlurAnimationKey = "controlsBlur"
-  private static let controlsOpacityAnimationKey = "controlsOpacity"
-  private static let controlsBlurRadius: CGFloat = 6
 
   private let store: StoreOf<ControlsFeature>
 
@@ -280,12 +273,12 @@ final class ControlsViewController: NSViewController {
   private var controlsAnimationID = 0
 
   private func attachControlsBlurFilter(radius: CGFloat) {
-    if let existing = contentContainer.contentFilters.first(where: { $0.name == Self.controlsBlurFilterName }) {
+    if let existing = contentContainer.contentFilters.first(where: { $0.name == .CONTROLS_BLUR_FILTER_NAME }) {
       existing.setValue(radius, forKey: kCIInputRadiusKey)
       return
     }
     guard let blurFilter = CIFilter(name: "CIGaussianBlur") else { return }
-    blurFilter.name = Self.controlsBlurFilterName
+    blurFilter.name = .CONTROLS_BLUR_FILTER_NAME
     blurFilter.setDefaults()
     blurFilter.setValue(radius, forKey: kCIInputRadiusKey)
     contentContainer.contentFilters = [blurFilter]
@@ -350,7 +343,7 @@ final class ControlsViewController: NSViewController {
 
     if !audioControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(title: "Volume", controls: audioControls, width: columnWidth, focusedKind: focusedKind)
+        makeColumn(title: .VOLUME_SECTION_TITLE, controls: audioControls, width: columnWidth, focusedKind: focusedKind)
       )
     }
 
@@ -367,7 +360,7 @@ final class ControlsViewController: NSViewController {
 
     if !displayControls.isEmpty {
       columnsStack.addArrangedSubview(
-        makeColumn(title: "Brightness", controls: displayControls, width: columnWidth, focusedKind: focusedKind)
+        makeColumn(title: .BRIGHTNESS_SECTION_TITLE, controls: displayControls, width: columnWidth, focusedKind: focusedKind)
       )
     }
 
@@ -375,7 +368,7 @@ final class ControlsViewController: NSViewController {
   }
 
   private func makeEmptyState(width: CGFloat) -> NSView {
-    let label = NSTextField(labelWithString: "No Controls Available")
+    let label = NSTextField(labelWithString: .NO_CONTROLS_TITLE)
     label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
     label.textColor = .CONTROLS_HEADER_TEXT
     label.translatesAutoresizingMaskIntoConstraints = false
