@@ -14,7 +14,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.0.4"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
-    .package(url: "https://github.com/roeybiran/RBKit", from: "0.10.6"),
+    .package(url: "https://github.com/roeybiran/RBKit", from: "0.10.7"),
     .package(url: "https://github.com/roeybiran/rb-swiftlint", from: "1.0.1"),
   ],
   targets: [
