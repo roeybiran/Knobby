@@ -38,4 +38,5 @@ jobs:
             -project "$PROJECT_PATH" \
             -scheme "$SCHEME" \
             -destination "platform=macOS" \
+            -skipPackagePluginValidation \
             -skipMacroValidation
