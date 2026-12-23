@@ -1,19 +1,19 @@
 import Foundation
 
-actor ControlsService {
+actor CoreService {
   private let audioService: AudioService
   private let displayService: DisplayService
 
   private struct State {
     var audioControls = [DeviceControl]()
     var displayControls = [DeviceControl]()
-    var lastEmittedSnapshot: ControlsSnapshot?
+    var lastEmittedSnapshot: CoreSnapshot?
   }
 
   private var state = State()
   private var sessionID = 0
   private var streamTasks = [Task<Void, Never>]()
-  private var continuation: AsyncStream<ControlsSnapshot>.Continuation?
+  private var continuation: AsyncStream<CoreSnapshot>.Continuation?
 
   init(
     audioService: AudioService = AudioService(),
@@ -29,13 +29,13 @@ actor ControlsService {
     }
   }
 
-  func start() async -> AsyncStream<ControlsSnapshot> {
+  func start() async -> AsyncStream<CoreSnapshot> {
     await stop()
     state = State()
     sessionID += 1
     let currentSessionID = sessionID
 
-    let (stream, continuation) = AsyncStream.makeStream(of: ControlsSnapshot.self)
+    let (stream, continuation) = AsyncStream.makeStream(of: CoreSnapshot.self)
     self.continuation = continuation
 
     let audioUpdates = await audioService.start()
@@ -92,17 +92,7 @@ actor ControlsService {
     oldContinuation?.finish()
   }
 
-  func setActiveMonitoring(_ active: Bool) async {
-    await audioService.setActiveMonitoring(active)
-    await displayService.setActiveMonitoring(active)
-  }
-
-  func refresh() async {
-    await audioService.refresh()
-    await displayService.refresh()
-  }
-
-  func performCommand(_ command: ControlsCommand) async {
+  func performCommand(_ command: CoreCommand) async {
     switch command {
     case .setVolume(let deviceID, let value):
       await audioService.setVolume(value, for: deviceID)
@@ -126,7 +116,7 @@ actor ControlsService {
   }
 
   private func emitSnapshotIfChanged() {
-    let snapshot = ControlsSnapshot(controls: state.audioControls + state.displayControls)
+    let snapshot = CoreSnapshot(controls: state.audioControls + state.displayControls)
     guard snapshot != state.lastEmittedSnapshot else { return }
     state.lastEmittedSnapshot = snapshot
     continuation?.yield(snapshot)

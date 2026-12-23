@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ControlsSnapshot: Hashable, Sendable {
+public struct CoreSnapshot: Hashable, Sendable {
   public var controls: [DeviceControl]
 
   public init(controls: [DeviceControl] = []) {

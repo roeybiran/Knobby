@@ -1,15 +1,24 @@
+import AppKit
 import CoreGraphics
 import Dependencies
 import Foundation
+import RBKit
 
 actor DisplayService {
-  @Dependency(\.displayServicesClient) private var displayServicesClient
-  @Dependency(\.displayScreenClient) private var displayScreenClient
+  private final class ObserverBox: Sendable {
+    let onChange: @Sendable () -> Void
+
+    init(_ onChange: @escaping @Sendable () -> Void) {
+      self.onChange = onChange
+    }
+  }
   @Dependency(\.continuousClock) private var continuousClock
+  @Dependency(\.displayServicesClient) private var displayServicesClient
+  @Dependency(\.notificationCenter) private var notificationCenter
+  @Dependency(\.screenClient) private var screenClient
 
   private var controls = [DeviceControl]()
   private var hasEmittedInitial = false
-  private var isActivelyMonitoring = false
   private var monitoredDisplayIDs = [CGDirectDisplayID]()
   private var sessionID = 0
   private var screenChangesTask: Task<Void, Never>?
@@ -29,7 +38,6 @@ actor DisplayService {
     stop()
     controls = []
     hasEmittedInitial = false
-    isActivelyMonitoring = false
     monitoredDisplayIDs = []
     sessionID += 1
     let currentSessionID = sessionID
@@ -44,9 +52,9 @@ actor DisplayService {
       return stream
     }
 
-    let changes = displayScreenClient.screenParameterChanges()
+    let notificationCenter = notificationCenter
     let task = Task { [weak self] in
-      for await _ in changes {
+      for await _ in notificationCenter.notifications(named: NSApplication.didChangeScreenParametersNotification) {
         if Task.isCancelled { break }
         await self?.refresh(ifSessionMatches: currentSessionID)
       }
@@ -71,24 +79,10 @@ actor DisplayService {
     brightnessChangesTask = nil
     debounceTask?.cancel()
     debounceTask = nil
-    isActivelyMonitoring = false
     monitoredDisplayIDs = []
     let oldContinuation = continuation
     continuation = nil
     oldContinuation?.finish()
-  }
-
-  func setActiveMonitoring(_ active: Bool) {
-    isActivelyMonitoring = active
-    if active {
-      syncBrightnessSubscription()
-    } else {
-      brightnessChangesTask?.cancel()
-      brightnessChangesTask = nil
-      debounceTask?.cancel()
-      debounceTask = nil
-      monitoredDisplayIDs = []
-    }
   }
 
   func refresh(ifSessionMatches sessionID: Int? = nil) async {
@@ -97,16 +91,18 @@ actor DisplayService {
     debounceTask?.cancel()
     debounceTask = nil
 
-    let screens = await displayScreenClient.screens()
+    let screenClient = screenClient
+    let screens = await MainActor.run { screenClient.screens() }
     guard self.sessionID == targetSessionID else { return }
 
     var seenIDs = Set<CGDirectDisplayID>()
     let fetched = screens.compactMap { screen -> DeviceControl? in
-      guard seenIDs.insert(screen.id).inserted else { return nil }
-      guard let brightness = displayServicesClient.getBrightness(screen.id) else { return nil }
+      guard let displayID = screen.id else { return nil }
+      guard seenIDs.insert(displayID).inserted else { return nil }
+      guard let brightness = brightness(for: displayID) else { return nil }
       return DeviceControl(
-        kind: .display(screen.id),
-        deviceName: screen.name,
+        kind: .display(displayID),
+        deviceName: screen.localizedName,
         currentValue: brightness,
       )
     }
@@ -117,9 +113,7 @@ actor DisplayService {
       continuation?.yield(fetched)
     }
 
-    if isActivelyMonitoring {
-      syncBrightnessSubscription()
-    }
+    syncBrightnessSubscription()
   }
 
   func setBrightness(_ value: Float, for displayID: CGDirectDisplayID) {
@@ -130,7 +124,13 @@ actor DisplayService {
     if let index = controls.firstIndex(where: { $0.kind == .display(displayID) }) {
       controls[index].currentValue = clamped
     }
-    displayServicesClient.setBrightness(displayID, clamped)
+    _ = displayServicesClient.setBrightness(displayID, clamped)
+  }
+
+  private func brightness(for displayID: CGDirectDisplayID) -> Float? {
+    var value = Float.zero
+    guard displayServicesClient.getBrightness(displayID, &value) == 0 else { return nil }
+    return value
   }
 
   private func syncBrightnessSubscription() {
@@ -149,7 +149,7 @@ actor DisplayService {
     }
 
     let currentSessionID = sessionID
-    let changes = displayServicesClient.brightnessChanges(displayIDs)
+    let changes = makeBrightnessChangesStream(for: displayIDs)
     brightnessChangesTask = Task { [weak self] in
       for await _ in changes {
         if Task.isCancelled { break }
@@ -158,8 +158,36 @@ actor DisplayService {
     }
   }
 
+  private func makeBrightnessChangesStream(for displayIDs: [CGDirectDisplayID]) -> AsyncStream<Void> {
+    let client = displayServicesClient
+    return AsyncStream { continuation in
+      let box = ObserverBox {
+        continuation.yield()
+      }
+      nonisolated(unsafe) let observerPointer = Unmanaged.passRetained(box).toOpaque()
+
+      let callback: DisplayServicesClient.BrightnessCallback = { observer, _ in
+        guard let observer else { return }
+        Unmanaged<ObserverBox>.fromOpaque(observer).takeUnretainedValue().onChange()
+      }
+
+      for displayID in displayIDs {
+        _ = client.registerForBrightnessChangeNotifications(displayID, observerPointer, callback)
+      }
+
+      continuation.onTermination = { _ in
+        for displayID in displayIDs {
+          _ = client.unregisterForBrightnessChangeNotifications(displayID, observerPointer)
+        }
+        DispatchQueue.main.async {
+          Unmanaged<ObserverBox>.fromOpaque(observerPointer).release()
+        }
+      }
+    }
+  }
+
   private func scheduleDebouncedRefresh(sessionID: Int) {
-    guard self.sessionID == sessionID, isActivelyMonitoring else { return }
+    guard self.sessionID == sessionID else { return }
     debounceTask?.cancel()
     let clock = continuousClock
     debounceTask = Task { [weak self] in

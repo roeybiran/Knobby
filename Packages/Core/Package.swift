@@ -14,6 +14,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.0.4"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0"),
+    .package(url: "https://github.com/roeybiran/RBKit", from: "0.10.6"),
   ],
   targets: [
     .target(
@@ -22,6 +23,10 @@ let package = Package(
         .product(name: "Clocks", package: "swift-clocks"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "DependenciesMacros", package: "swift-dependencies"),
+        .product(name: "RBKit", package: "RBKit"),
+      ],
+      linkerSettings: [
+        .unsafeFlags(["-F/System/Library/PrivateFrameworks", "-framework", "DisplayServices"]),
       ],
     ),
     .testTarget(
@@ -31,6 +36,7 @@ let package = Package(
         .product(name: "Clocks", package: "swift-clocks"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+        .product(name: "RBKit", package: "RBKit"),
       ],
     ),
   ],

@@ -30,9 +30,9 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     super.applicationDidFinishLaunching(notification)
-    controlsWindowController = ControlsWindowController(store: store)
+    controlsWindow = ControlsWindow(store: store)
     store.send(.appLaunched)
-    HotKeyMigration.migrate(userDefaults: .standard, hotKeyManager: .liveValue)
+    HotKeyMigration.migrate()
   }
 
   func applicationWillTerminate(_: Notification) {
@@ -41,7 +41,7 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
     store.send(.reopenRequested)
-    NSApplication.shared.activate()
+    nsApplicationClient.activate()
     return false
   }
 
@@ -52,10 +52,12 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   // MARK: Private
 
+  @Dependency(\.nsApplicationClient) private var nsApplicationClient
+
   private let store = Store(initialState: ControlsFeature.State()) {
     ControlsFeature()
   }
 
-  private var controlsWindowController: ControlsWindowController?
+  private var controlsWindow: ControlsWindow?
 
 }

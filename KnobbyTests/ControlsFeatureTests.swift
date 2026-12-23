@@ -13,26 +13,18 @@ import Testing
 struct ControlsFeatureTests {
 
   @Test("appLaunched starts hotKeyManager and Core stream, toggles visibility, and stops on terminate")
-  func lifecycleAndMonitoring() async {
+  func lifecycleAndVisibility() async {
     let (pressStream, pressContinuation) = AsyncStream<EventType>.makeStream()
-    let (snapshotStream, snapshotContinuation) = AsyncStream<ControlsSnapshot>.makeStream()
+    let (snapshotStream, snapshotContinuation) = AsyncStream<CoreSnapshot>.makeStream()
     let started = Mutex(false)
     let stopped = Mutex(false)
-    let monitoringEvents = Mutex<[Bool]>([])
-    let refreshCount = Mutex(0)
 
     let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.5)
 
     let store = TestStore(initialState: ControlsFeature.State()) {
       ControlsFeature()
     } withDependencies: {
-      $0.controlsServiceClient.start = { snapshotStream }
-      $0.controlsServiceClient.setActiveMonitoring = { active in
-        monitoringEvents.withLock { $0.append(active) }
-      }
-      $0.controlsServiceClient.refresh = {
-        refreshCount.withLock { $0 += 1 }
-      }
+      $0.coreServiceClient.start = { snapshotStream }
       $0.hotKeyManagerClient.start = { started.withLock { $0 = true } }
       $0.hotKeyManagerClient.stop = { stopped.withLock { $0 = true } }
       $0.hotKeyManagerClient.presses = { _ in pressStream }
@@ -42,7 +34,7 @@ struct ControlsFeatureTests {
     await store.send(.appLaunched)
     #expect(started.withLock { $0 })
 
-    snapshotContinuation.yield(ControlsSnapshot(controls: [speaker]))
+    snapshotContinuation.yield(CoreSnapshot(controls: [speaker]))
     await store.receive(\.snapshotUpdated) {
       $0.controls = [speaker]
       $0.focusedKind = speaker.id
@@ -64,13 +56,11 @@ struct ControlsFeatureTests {
     await store.finish()
 
     #expect(stopped.withLock { $0 })
-    #expect(monitoringEvents.withLock { $0 } == [true, false])
-    #expect(refreshCount.withLock { $0 } == 1)
   }
 
   @Test("Keyboard and slider adjustments clamp values, track focus, unmute on nonzero volume, and send Core commands")
   func adjustmentsAndMute() async {
-    let commands = Mutex<[ControlsCommand]>([])
+    let commands = Mutex<[CoreCommand]>([])
 
     let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.95, isMuted: true)
     let display = DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.05)
@@ -80,7 +70,7 @@ struct ControlsFeatureTests {
     ) {
       ControlsFeature()
     } withDependencies: {
-      $0.controlsServiceClient.performCommand = { command in
+      $0.coreServiceClient.performCommand = { command in
         commands.withLock { $0.append(command) }
       }
     }
@@ -127,35 +117,34 @@ struct ControlsFeatureTests {
     ])
   }
 
-  @Test("ControlsViewController updates slider floatValue when store state changes from empty")
-  func viewControllerUpdatesSliderOnStoreMutation() async throws {
+  @Test("ControlsView updates slider floatValue when store state changes from empty")
+  func viewUpdatesSliderOnStoreMutation() async throws {
     let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.4)
     let display = DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.6)
     let store = Store(initialState: ControlsFeature.State()) {
       ControlsFeature()
     } withDependencies: {
-      $0.controlsServiceClient.performCommand = { _ in }
+      $0.coreServiceClient.performCommand = { _ in }
     }
 
-    let vc = ControlsViewController(store: store)
-    vc.loadViewIfNeeded()
+    let view = ControlsView(store: store)
 
-    #expect(vc.firstSlider == nil)
+    #expect(view.firstSlider == nil)
 
-    store.send(.snapshotUpdated(ControlsSnapshot(controls: [speaker, display])))
+    store.send(.snapshotUpdated(CoreSnapshot(controls: [speaker, display])))
     try await Task.sleep(for: .milliseconds(50))
 
-    #expect(vc.firstSlider?.floatValue == 0.4)
+    #expect(view.firstSlider?.floatValue == 0.4)
 
     store.send(.increaseKeyPressed)
     try await Task.sleep(for: .milliseconds(50))
-    #expect(vc.firstSlider?.floatValue == 0.5)
+    #expect(view.firstSlider?.floatValue == 0.5)
 
     store.send(.increaseKeyPressed)
     try await Task.sleep(for: .milliseconds(50))
-    #expect(vc.firstSlider?.floatValue == 0.6)
+    #expect(view.firstSlider?.floatValue == 0.6)
 
-    let slider = try #require(vc.firstSlider)
+    let slider = try #require(view.firstSlider)
     slider.floatValue = 0.85
     slider.sendAction(slider.action, to: slider.target)
     try await Task.sleep(for: .milliseconds(50))

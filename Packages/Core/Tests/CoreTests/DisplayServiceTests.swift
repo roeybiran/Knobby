@@ -2,6 +2,7 @@ import Clocks
 import CoreGraphics
 import Dependencies
 import Foundation
+import RBKit
 import Synchronization
 import Testing
 
@@ -14,27 +15,59 @@ struct DisplayServiceTests {
     let clock = TestClock()
     let brightness = Mutex<Float>(0.5)
     let brightnessReads = Mutex(0)
-    let (brightnessChanges, brightnessContinuation) = AsyncStream<Void>.makeStream()
+    let registeredCallback = LockIsolated<(@Sendable () -> Void)?>(nil)
+    let notificationCenter = NotificationCenter()
 
     let service = withDependencies {
       $0.continuousClock = clock
-      $0.displayScreenClient.screens = {
+      $0.notificationCenter = notificationCenter
+      $0.screenClient.screens = {
         [
-          ScreenClient.Screen(id: 10, name: "Studio Display"),
-          ScreenClient.Screen(id: 10, name: "Studio Display Mirror"),
+          Screen.mock(
+            localizedName: "Studio Display",
+            deviceDescription: ScreenDeviceDescription(
+              resolution: nil,
+              colorSpaceName: nil,
+              bitsPerSample: nil,
+              isScreen: true,
+              isPrinter: false,
+              size: nil,
+              cgDirectDisplayID: 10,
+            ),
+          ),
+          Screen.mock(
+            localizedName: "Studio Display Mirror",
+            deviceDescription: ScreenDeviceDescription(
+              resolution: nil,
+              colorSpaceName: nil,
+              bitsPerSample: nil,
+              isScreen: true,
+              isPrinter: false,
+              size: nil,
+              cgDirectDisplayID: 10,
+            ),
+          ),
         ]
       }
-      $0.displayScreenClient.screenParameterChanges = { .never }
-      $0.displayServicesClient.getBrightness = { _ in
+      $0.displayServicesClient.getBrightness = { _, outBrightness in
         brightnessReads.withLock { $0 += 1 }
-        return brightness.withLock { $0 }
+        outBrightness.pointee = brightness.withLock { $0 }
+        return 0
       }
       $0.displayServicesClient.setBrightness = { _, value in
         brightness.withLock { $0 = value }
+        return 0
       }
-      $0.displayServicesClient.brightnessChanges = { ids in
-        ids == [10] ? brightnessChanges : .never
+      $0.displayServicesClient.registerForBrightnessChangeNotifications = { displayID, observer, callback in
+        if displayID == 10 {
+          nonisolated(unsafe) let obs = observer
+          registeredCallback.setValue {
+            callback(obs, nil)
+          }
+        }
+        return 0
       }
+      $0.displayServicesClient.unregisterForBrightnessChangeNotifications = { _, _ in 0 }
     } operation: {
       DisplayService()
     }
@@ -48,20 +81,18 @@ struct DisplayServiceTests {
     ])
     #expect(brightnessReads.withLock { $0 } == 1)
 
-    await service.setActiveMonitoring(true)
-
     await service.setBrightness(0.6, for: 10)
-    brightnessContinuation.yield()
+    registeredCallback.value?()
     await clock.advance(by: .milliseconds(20))
 
     await service.setBrightness(0.8, for: 10)
-    brightnessContinuation.yield()
+    registeredCallback.value?()
     await clock.advance(by: .milliseconds(50))
 
     #expect(brightness.withLock { $0 } == 0.8)
 
     brightness.withLock { $0 = 0.25 }
-    brightnessContinuation.yield()
+    registeredCallback.value?()
     await clock.advance(by: .milliseconds(50))
 
     let externalUpdate = await iterator.next()
@@ -69,7 +100,6 @@ struct DisplayServiceTests {
       DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.25),
     ])
 
-    await service.setActiveMonitoring(false)
     await service.stop()
   }
 }

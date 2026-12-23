@@ -44,7 +44,7 @@ struct ControlsFeature {
     case reopenRequested
     case showRequested
     case sliderChanged(DeviceControl.Kind, Float)
-    case snapshotUpdated(ControlsSnapshot)
+    case snapshotUpdated(CoreSnapshot)
     case toggleRequested
     case windowResignedKey
   }
@@ -54,7 +54,7 @@ struct ControlsFeature {
     case observeControls
   }
 
-  @Dependency(\.controlsServiceClient) var controlsServiceClient
+  @Dependency(\.coreServiceClient) var coreServiceClient
   @Dependency(\.hotKeyManagerClient) var hotKeyManagerClient
   @Dependency(\.preferredScreenClient) var preferredScreenClient
 
@@ -63,11 +63,11 @@ struct ControlsFeature {
       switch action {
       case .appLaunched:
         hotKeyManagerClient.start()
-        let controlsService = controlsServiceClient
+        let coreService = coreServiceClient
         let hotKeyManager = hotKeyManagerClient
         return .merge(
           .run { send in
-            for await snapshot in await controlsService.start() {
+            for await snapshot in await coreService.start() {
               await send(.snapshotUpdated(snapshot))
             }
           }
@@ -98,19 +98,12 @@ struct ControlsFeature {
         if state.focusedKind == nil || state.controls[id: state.focusedKind!] == nil {
           state.focusedKind = state.controls.first?.id
         }
-        let controlsService = controlsServiceClient
-        return .run { _ in
-          await controlsService.setActiveMonitoring(true)
-          await controlsService.refresh()
-        }
+        return .none
 
       case .cancelPressed, .dismissRequested, .windowResignedKey:
         guard state.isVisible else { return .none }
         state.isVisible = false
-        let controlsService = controlsServiceClient
-        return .run { _ in
-          await controlsService.setActiveMonitoring(false)
-        }
+        return .none
 
       case .snapshotUpdated(let snapshot):
         let newControls = IdentifiedArray(snapshot.controls, uniquingIDsWith: { first, _ in first })
@@ -173,7 +166,7 @@ struct ControlsFeature {
     guard var control = state.controls[id: kind] else { return .none }
     let clamped = max(0, min(1, value))
     control.currentValue = clamped
-    let controlsService = controlsServiceClient
+    let coreService = coreServiceClient
 
     switch kind {
     case .audioOutput(let deviceID):
@@ -182,13 +175,13 @@ struct ControlsFeature {
       }
       state.controls[id: kind] = control
       return .run { _ in
-        await controlsService.performCommand(.setVolume(deviceID, clamped))
+        await coreService.performCommand(.setVolume(deviceID, clamped))
       }
 
     case .display(let displayID):
       state.controls[id: kind] = control
       return .run { _ in
-        await controlsService.performCommand(.setBrightness(displayID, clamped))
+        await coreService.performCommand(.setBrightness(displayID, clamped))
       }
     }
   }
@@ -205,10 +198,10 @@ struct ControlsFeature {
     control.isMuted.toggle()
     let nextMuted = control.isMuted
     state.controls[id: kind] = control
-    let controlsService = controlsServiceClient
+    let coreService = coreServiceClient
 
     return .run { _ in
-      await controlsService.performCommand(.setMuted(deviceID, nextMuted))
+      await coreService.performCommand(.setMuted(deviceID, nextMuted))
     }
   }
 }

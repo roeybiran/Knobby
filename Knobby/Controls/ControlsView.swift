@@ -5,13 +5,59 @@ import Core
 import CoreImage
 import Foundation
 
-final class ControlsViewController: NSViewController {
+final class ControlsView: NSView {
 
   // MARK: Lifecycle
 
   init(store: StoreOf<ControlsFeature>) {
     self.store = store
-    super.init(nibName: nil, bundle: nil)
+    super.init(frame: .zero)
+
+    contentView.addSubview(columnsStack)
+    contentView.addSubview(menuButton)
+    notchView.addSubview(contentView)
+    addSubview(notchView)
+
+    let topConstraint = columnsStack.topAnchor.constraint(
+      equalTo: contentView.topAnchor,
+      constant: .CONTROLS_TOP_PADDING,
+    )
+    contentTopConstraint = topConstraint
+
+    NSLayoutConstraint.activate(
+      [
+        contentView.leadingAnchor.constraint(equalTo: notchView.leadingAnchor),
+        contentView.trailingAnchor.constraint(equalTo: notchView.trailingAnchor),
+        contentView.topAnchor.constraint(equalTo: notchView.topAnchor),
+        contentView.bottomAnchor.constraint(equalTo: notchView.bottomAnchor),
+
+        columnsStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: .CONTROLS_HORIZONTAL_PADDING),
+        columnsStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -.CONTROLS_HORIZONTAL_PADDING),
+        topConstraint,
+        columnsStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -.CONTROLS_BOTTOM_PADDING),
+
+        menuButton.centerYAnchor.constraint(equalTo: columnsStack.topAnchor, constant: .CONTROLS_MENU_BUTTON_TOP_OFFSET),
+        menuButton.trailingAnchor.constraint(equalTo: columnsStack.trailingAnchor, constant: -.CONTROLS_MENU_BUTTON_TRAILING_PADDING),
+        menuButton.widthAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
+        menuButton.heightAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
+
+        notchView.topAnchor.constraint(equalTo: topAnchor),
+        notchView.centerXAnchor.constraint(equalTo: centerXAnchor),
+      ]
+    )
+
+    observeToken = observe { [weak self] in
+      guard let self else { return }
+      let didRebuild = render(
+        controls: Array(store.controls),
+        audioControls: store.audioControls,
+        displayControls: store.displayControls,
+        focusedKind: store.effectiveFocusedKind,
+      )
+      if didRebuild {
+        restoreFocusIfNeeded()
+      }
+    }
   }
 
   required init?(coder _: NSCoder) {
@@ -34,62 +80,10 @@ final class ControlsViewController: NSViewController {
     contentTopConstraint?.constant = (screen?.safeAreaInsets.top ?? 0) + .CONTROLS_TOP_PADDING
   }
 
-  override func loadView() {
-    view = NSView()
-  }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-
-    contentContainer.addSubview(columnsStack)
-    contentContainer.addSubview(menuButton)
-    container.addSubview(contentContainer)
-    view.addSubview(container)
-
-    let topConstraint = columnsStack.topAnchor.constraint(
-      equalTo: contentContainer.topAnchor,
-      constant: .CONTROLS_TOP_PADDING,
-    )
-    contentTopConstraint = topConstraint
-
-    NSLayoutConstraint.activate(
-      [
-        contentContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-        contentContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-        contentContainer.topAnchor.constraint(equalTo: container.topAnchor),
-        contentContainer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-
-        columnsStack.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor, constant: .CONTROLS_HORIZONTAL_PADDING),
-        columnsStack.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -.CONTROLS_HORIZONTAL_PADDING),
-        topConstraint,
-        columnsStack.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor, constant: -.CONTROLS_BOTTOM_PADDING),
-
-        menuButton.centerYAnchor.constraint(equalTo: columnsStack.topAnchor, constant: .CONTROLS_MENU_BUTTON_TOP_OFFSET),
-        menuButton.trailingAnchor.constraint(equalTo: columnsStack.trailingAnchor, constant: -.CONTROLS_MENU_BUTTON_TRAILING_PADDING),
-        menuButton.widthAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
-        menuButton.heightAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
-
-        container.topAnchor.constraint(equalTo: view.topAnchor),
-        container.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      ]
-    )
-
-    observeToken = observe { [weak self] in
-      guard let self else { return }
-      let didRebuild = render(
-        controls: Array(store.controls),
-        audioControls: store.audioControls,
-        displayControls: store.displayControls,
-        focusedKind: store.effectiveFocusedKind,
-      )
-      if didRebuild {
-        restoreFocusIfNeeded()
-      }
-    }
-  }
-
-  override func viewDidAppear() {
-    super.viewDidAppear()
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    firstResponderObservation?.invalidate()
+    firstResponderObservation = nil
     observeFirstResponder()
     syncFocusFromResponder()
   }
@@ -126,7 +120,7 @@ final class ControlsViewController: NSViewController {
   }
 
   func animateControlsIn() {
-    guard let layer = contentContainer.layer else { return }
+    guard let layer = contentView.layer else { return }
     controlsAnimationID += 1
     let animationID = controlsAnimationID
 
@@ -154,7 +148,7 @@ final class ControlsViewController: NSViewController {
     CATransaction.setCompletionBlock { [weak self] in
       Task { @MainActor [weak self] in
         guard let self, self.controlsAnimationID == animationID else { return }
-        self.contentContainer.contentFilters = []
+        self.contentView.contentFilters = []
       }
     }
 
@@ -184,7 +178,7 @@ final class ControlsViewController: NSViewController {
   }
 
   func animateControlsOut() {
-    guard let layer = contentContainer.layer else { return }
+    guard let layer = contentView.layer else { return }
     controlsAnimationID += 1
 
     let fromOpacity = layer.presentation()?.opacity ?? layer.opacity
@@ -215,10 +209,10 @@ final class ControlsViewController: NSViewController {
 
   func resetControlsAnimation() {
     controlsAnimationID += 1
-    guard let layer = contentContainer.layer else { return }
+    guard let layer = contentView.layer else { return }
     layer.removeAnimation(forKey: .CONTROLS_OPACITY_ANIMATION_KEY)
     layer.removeAnimation(forKey: .CONTROLS_BLUR_ANIMATION_KEY)
-    contentContainer.contentFilters = []
+    contentView.contentFilters = []
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     layer.opacity = 1
@@ -229,13 +223,20 @@ final class ControlsViewController: NSViewController {
 
   private let store: StoreOf<ControlsFeature>
 
-  private let container: NSView = {
-    let view = ControlsContainerView()
+  private let notchView: NSView = {
+    let view = NSView()
+    view.appearance = NSAppearance(named: .darkAqua)
+    view.wantsLayer = true
+    view.layer?.backgroundColor = NSColor.CONTROLS_BACKGROUND.cgColor
+    view.layer?.cornerRadius = .CONTROLS_CORNER_RADIUS
+    view.layer?.cornerCurve = .continuous
+    view.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    view.layer?.masksToBounds = true
     view.translatesAutoresizingMaskIntoConstraints = false
     return view
   }()
 
-  private let contentContainer: NSView = {
+  private let contentView: NSView = {
     let view = NSView()
     view.wantsLayer = true
     view.layerUsesCoreImageFilters = true
@@ -273,7 +274,7 @@ final class ControlsViewController: NSViewController {
   private var controlsAnimationID = 0
 
   private func attachControlsBlurFilter(radius: CGFloat) {
-    if let existing = contentContainer.contentFilters.first(where: { $0.name == .CONTROLS_BLUR_FILTER_NAME }) {
+    if let existing = contentView.contentFilters.first(where: { $0.name == .CONTROLS_BLUR_FILTER_NAME }) {
       existing.setValue(radius, forKey: kCIInputRadiusKey)
       return
     }
@@ -281,11 +282,11 @@ final class ControlsViewController: NSViewController {
     blurFilter.name = .CONTROLS_BLUR_FILTER_NAME
     blurFilter.setDefaults()
     blurFilter.setValue(radius, forKey: kCIInputRadiusKey)
-    contentContainer.contentFilters = [blurFilter]
+    contentView.contentFilters = [blurFilter]
   }
 
   private func observeFirstResponder() {
-    guard firstResponderObservation == nil, let window = view.window else { return }
+    guard firstResponderObservation == nil, let window else { return }
     firstResponderObservation = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
       Task { @MainActor [weak self] in
         self?.syncFocusFromResponder()
@@ -294,16 +295,15 @@ final class ControlsViewController: NSViewController {
   }
 
   private func syncFocusFromResponder() {
-    guard let slider = view.window?.firstResponder as? NSSlider else { return }
+    guard let slider = window?.firstResponder as? NSSlider else { return }
     let kind = kindsBySliderIdentifier[ObjectIdentifier(slider)]
     if kind != store.focusedKind {
       store.send(.focusChanged(kind))
     }
   }
 
-  /// Rebuilding the rows discards the focused slider, so hand focus back to the first one.
   private func restoreFocusIfNeeded() {
-    guard let window = view.window else { return }
+    guard let window else { return }
     window.recalculateKeyViewLoop()
     if window.isKeyWindow, !(window.firstResponder is NSSlider), let firstSlider {
       window.makeFirstResponder(firstSlider)
@@ -444,7 +444,7 @@ final class ControlsViewController: NSViewController {
 // MARK: - Previews
 
 #Preview("2 Audio, 2 Displays") {
-  ControlsViewController(
+  ControlsView(
     store: Store(
       initialState: ControlsFeature.State(
         controls: [
@@ -461,7 +461,7 @@ final class ControlsViewController: NSViewController {
 }
 
 #Preview("Asymmetric (3 Audio, 1 Display)") {
-  ControlsViewController(
+  ControlsView(
     store: Store(
       initialState: ControlsFeature.State(
         controls: [

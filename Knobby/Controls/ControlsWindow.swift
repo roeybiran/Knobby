@@ -1,22 +1,40 @@
 import AppKit
 import ComposableArchitecture
-import RBKit
 
-// MARK: - ControlsWindowController
-
-final class ControlsWindowController: NSObject {
+final class ControlsWindow: NSPanel {
 
   // MARK: Lifecycle
 
   init(store: StoreOf<ControlsFeature>) {
     self.store = store
-    self.panel = ControlsPanel.makeMain()
-    super.init()
+    self.controlsView = ControlsView(store: store)
+    super.init(
+      contentRect: .zero,
+      styleMask: [.utilityWindow, .nonactivatingPanel, .closable, .fullSizeContentView],
+      backing: .buffered,
+      defer: false,
+    )
 
-    let viewController = ControlsViewController(store: store)
-    panel.contentViewController = viewController
-    panel.contentView?.wantsLayer = true
-    panel.delegate = self
+    hidesOnDeactivate = false
+    identifier = .mainWindow
+    level = .screenSaver
+    title = .APP_NAME
+    hasShadow = false
+    backgroundColor = .clear
+    titlebarAppearsTransparent = true
+    titleVisibility = .hidden
+    standardWindowButton(.closeButton)?.isHidden = true
+    standardWindowButton(.miniaturizeButton)?.isHidden = true
+    standardWindowButton(.zoomButton)?.isHidden = true
+    collectionBehavior = [.moveToActiveSpace]
+    becomesKeyOnlyIfNeeded = false
+    #if DEBUG
+    isMovable = true
+    isMovableByWindowBackground = true
+    #endif
+
+    controlsView.wantsLayer = true
+    contentView = controlsView
 
     observeToken = observe { [weak self] in
       guard let self else { return }
@@ -35,16 +53,27 @@ final class ControlsWindowController: NSObject {
     observeToken = nil
   }
 
+  // MARK: Internal
+
+  override var canBecomeKey: Bool {
+    true
+  }
+
+  override var canBecomeMain: Bool {
+    true
+  }
+
+  override func resignKey() {
+    super.resignKey()
+    store.send(.windowResignedKey)
+  }
+
   // MARK: Private
 
   private let store: StoreOf<ControlsFeature>
-  private let panel: ControlsPanel
+  private let controlsView: ControlsView
   private var observeToken: ObserveToken?
   private var lastRenderedVisibility = false
-
-  private var controlsViewController: ControlsViewController? {
-    panel.contentViewController as? ControlsViewController
-  }
 
   private let showScaleAnimation: CASpringAnimation = {
     let animation = CASpringAnimation(perceptualDuration: .PANEL_SHOW_DURATION, bounce: .PANEL_SHOW_BOUNCE)
@@ -71,57 +100,56 @@ final class ControlsWindowController: NSObject {
     } ?? NSScreen.main
     guard let frame = preferredFrame ?? targetScreen?.frame else { return }
 
-    controlsViewController?.updateTopInset(for: targetScreen)
-    panel.setFrame(frame, display: true, animate: false)
-    panel.alphaValue = 0
-    panel.makeKeyAndOrderFront(nil)
-    panel.makeFirstResponder(nil)
+    controlsView.updateTopInset(for: targetScreen)
+    setFrame(frame, display: true, animate: false)
+    alphaValue = 0
+    makeKeyAndOrderFront(nil)
+    makeFirstResponder(nil)
 
-    if let targetView = panel.contentView, let targetLayer = targetView.layer {
+    if let targetLayer = controlsView.layer {
       targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
-      targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
+      targetLayer.position = CGPoint(x: controlsView.frame.midX, y: controlsView.frame.maxY)
       targetLayer.add(showScaleAnimation, forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
     }
-    controlsViewController?.animateControlsIn()
+    controlsView.animateControlsIn()
     NSAnimationContext.runAnimationGroup { context in
       context.duration = .PANEL_SHOW_DURATION
-      panel.animator().alphaValue = 1
+      animator().alphaValue = 1
     } completionHandler: { [weak self] in
       Task { @MainActor in
         guard
           let self,
           self.store.isVisible,
-          !(self.panel.firstResponder is NSSlider),
-          let slider = self.controlsViewController?.firstSlider
+          !(self.firstResponder is NSSlider),
+          let slider = self.controlsView.firstSlider
         else { return }
 
-        self.panel.makeFirstResponder(slider)
+        self.makeFirstResponder(slider)
       }
     }
   }
 
   private func performDismiss() {
-    panel.makeFirstResponder(nil)
+    makeFirstResponder(nil)
 
-    if let targetView = panel.contentView, let targetLayer = targetView.layer {
+    if let targetLayer = controlsView.layer {
       targetLayer.anchorPoint = CGPoint(x: 0.5, y: 1)
-      targetLayer.position = CGPoint(x: targetView.frame.midX, y: targetView.frame.maxY)
+      targetLayer.position = CGPoint(x: controlsView.frame.midX, y: controlsView.frame.maxY)
       targetLayer.add(hideScaleAnimation, forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
     }
-    controlsViewController?.animateControlsOut()
+    controlsView.animateControlsOut()
     NSAnimationContext.runAnimationGroup { context in
       context.duration = .PANEL_HIDE_DURATION
-      panel.animator().alphaValue = 0
+      animator().alphaValue = 0
     } completionHandler: { [weak self] in
       Task { @MainActor in
-        // Knobby may have been shown again while the hide animation was running.
         guard let self, !self.store.isVisible else { return }
-        self.panel.orderOut(nil)
-        self.panel.contentView?.layer?.removeAnimation(forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
-        self.controlsViewController?.resetControlsAnimation()
-        self.panel.alphaValue = 1
+        self.orderOut(nil)
+        self.controlsView.layer?.removeAnimation(forKey: .PANEL_TRANSFORM_ANIMATION_KEY)
+        self.controlsView.resetControlsAnimation()
+        self.alphaValue = 1
         let hasOtherVisibleWindow = NSApplication.shared.windows.contains {
-          $0 !== self.panel && $0.isVisible && $0.canBecomeKey
+          $0 !== self && $0.isVisible && $0.canBecomeKey
         }
         if NSApplication.shared.keyWindow == nil, !hasOtherVisibleWindow {
           NSApplication.shared.deactivate()
@@ -130,12 +158,4 @@ final class ControlsWindowController: NSObject {
     }
   }
 
-}
-
-// MARK: NSWindowDelegate
-
-extension ControlsWindowController: NSWindowDelegate {
-  func windowDidResignKey(_: Notification) {
-    store.send(.windowResignedKey)
-  }
 }

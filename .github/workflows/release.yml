@@ -117,6 +117,7 @@ jobs:
             -archivePath "$ARCHIVE_PATH" \
             -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
             -destination "generic/platform=macOS" \
+            -skipMacroValidation \
             DEVELOPMENT_TEAM="$DEVELOPER_TEAM_ID"
 
       - name: Export signed app

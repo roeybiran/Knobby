@@ -46,8 +46,6 @@ struct AudioServiceTests {
       DeviceControl(kind: .audioOutput(1), deviceName: "Zulu Speakers", currentValue: 0.4, isMuted: false),
       DeviceControl(kind: .audioOutput(2), deviceName: "Alpha Headphones", currentValue: 0.8, isMuted: true),
     ])
-
-    await service.setActiveMonitoring(true)
     #expect(monitoredIDs.withLock { $0 } == [[1, 2]])
 
     await service.setVolume(0.9, for: 2)
@@ -67,7 +65,6 @@ struct AudioServiceTests {
     let afterDeviceChange = await iterator.next()
     #expect(afterDeviceChange?.first(where: { $0.kind == .audioOutput(1) })?.isMuted == true)
 
-    await service.setActiveMonitoring(false)
     await service.stop()
   }
 
@@ -168,8 +165,17 @@ struct AudioServiceTests {
         }
         return noErr
       },
-      outputDeviceChanges: { deviceChanges },
-      volumeAndMuteChanges: levelChanges,
+      propertyChanges: { targets in
+        let isSystemDevices = targets.contains {
+          $0.1.mSelector == kAudioHardwarePropertyDevices
+        }
+        if isSystemDevices {
+          return deviceChanges
+        }
+        var seen = Set<AudioDeviceID>()
+        let ids = targets.map(\.0).filter { seen.insert($0).inserted }
+        return levelChanges(ids)
+      },
     )
   }
 }
