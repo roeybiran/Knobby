@@ -26,6 +26,35 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Check version matches tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          setting() { sed -nE "s/.*\"$1\": \"([^\"]+)\".*/\1/p" "$PROJECT_PATH/project.xcproj" | head -1; }
+          VERSION="$(setting MARKETING_VERSION)"
+          BUILD="$(setting CURRENT_PROJECT_VERSION)"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          TAG_VERSION="${TAG_VERSION%%-*}"
+          if [ "$VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match app version $VERSION"
+            exit 1
+          fi
+
+          TAGS="$(gh release list --exclude-drafts --limit 20 --json tagName --jq '.[].tagName')"
+          for tag in $TAGS; do
+            [ "$tag" = "$GITHUB_REF_NAME" ] && continue
+            gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx 'appcast.xml' || continue
+            LAST_BUILD="$(gh release download "$tag" --pattern appcast.xml --output - | sed -nE 's/.*<sparkle:version>([0-9]+)<.*/\1/p' | sort -n | tail -1)"
+            if [ -n "$LAST_BUILD" ] && [ "$BUILD" -le "$LAST_BUILD" ]; then
+              echo "::error::Build $BUILD must be higher than build $LAST_BUILD in $tag"
+              exit 1
+            fi
+            break
+          done
+          echo "Releasing $VERSION ($BUILD)"
+
       - name: Configure build paths
         shell: bash
         run: |
