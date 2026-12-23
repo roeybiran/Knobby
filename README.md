@@ -29,7 +29,3 @@ General shortcuts:
 | -------------- | ---------------------- |
 | <kbd>Tab</kbd> | Change focused setting |
 | <kbd>Esc</kbd> | Dismiss Knobby         |
-
-## Acknowledgements
-
-- [sindresorhus/KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)
