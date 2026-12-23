@@ -9,8 +9,11 @@ import Testing
 
 @Suite("AudioService")
 struct AudioServiceTests {
-  @Test("Emits sorted output devices and responds to device changes and volume/mute commands")
-  func lifecycleAndCommands() async {
+
+  // MARK: Internal
+
+  @Test
+  func `Emits sorted output devices and responds to device changes and volume/mute commands`() async {
     let volumes = LockIsolated<[AudioDeviceID: Float]>([1: 0.4, 2: 0.8])
     let mutes = LockIsolated<[AudioDeviceID: Bool]>([1: false, 2: true])
     let (deviceChanges, deviceChangesContinuation) = AsyncStream<Void>.makeStream()
@@ -68,6 +71,8 @@ struct AudioServiceTests {
     await service.stop()
   }
 
+  // MARK: Private
+
   private static func makeMockAudioClient(
     devices: [(id: AudioDeviceID, name: String)],
     defaultDeviceID: AudioDeviceID,
@@ -96,6 +101,7 @@ struct AudioServiceTests {
              kAudioDevicePropertyMute:
           outSettable.pointee = DarwinBoolean(true)
           return noErr
+
         default:
           return kAudioHardwareUnspecifiedError
         }
@@ -105,9 +111,11 @@ struct AudioServiceTests {
         case kAudioHardwarePropertyDevices:
           outSize.pointee = UInt32(deviceIDs.count * MemoryLayout<AudioDeviceID>.size)
           return noErr
+
         case kAudioDevicePropertyStreamConfiguration:
           outSize.pointee = UInt32(MemoryLayout<AudioBufferList>.size)
           return noErr
+
         default:
           return kAudioHardwareUnspecifiedError
         }
@@ -122,9 +130,11 @@ struct AudioServiceTests {
           }
           ioSize.pointee = UInt32(deviceIDs.count * MemoryLayout<AudioDeviceID>.size)
           return noErr
+
         case kAudioHardwarePropertyDefaultOutputDevice:
           outData.assumingMemoryBound(to: AudioDeviceID.self).pointee = defaultDeviceID
           return noErr
+
         case kAudioDevicePropertyStreamConfiguration:
           var list = AudioBufferList(
             mNumberBuffers: 1,
@@ -136,18 +146,22 @@ struct AudioServiceTests {
             }
           }
           return noErr
+
         case kAudioObjectPropertyName:
           guard let name = namesByID[objectID] else { return kAudioHardwareUnspecifiedError }
           let cfName = name as CFString
           outData.assumingMemoryBound(to: Unmanaged<CFString>?.self).pointee = Unmanaged.passRetained(cfName)
           return noErr
+
         case kAudioHardwareServiceDeviceProperty_VirtualMainVolume:
           outData.assumingMemoryBound(to: Float32.self).pointee = volumes.value[objectID] ?? 0
           return noErr
+
         case kAudioDevicePropertyMute:
           let muted = mutes.value[objectID] ?? false
           outData.assumingMemoryBound(to: UInt32.self).pointee = muted ? 1 : 0
           return noErr
+
         default:
           return kAudioHardwareUnspecifiedError
         }
@@ -157,9 +171,11 @@ struct AudioServiceTests {
         case kAudioHardwareServiceDeviceProperty_VirtualMainVolume:
           let value = data.assumingMemoryBound(to: Float32.self).pointee
           volumes.withValue { $0[deviceID] = value }
+
         case kAudioDevicePropertyMute:
           let value = data.assumingMemoryBound(to: UInt32.self).pointee != 0
           mutes.withValue { $0[deviceID] = value }
+
         default:
           break
         }

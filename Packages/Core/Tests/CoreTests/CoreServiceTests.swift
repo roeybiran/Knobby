@@ -11,8 +11,8 @@ import Testing
 
 @Suite("CoreService")
 struct CoreServiceTests {
-  @Test("Coordinates audio and display subsystems into merged snapshots and routes commands")
-  func coordinatesSubsystemsAndCommands() async {
+  @Test
+  func `Coordinates audio and display subsystems into merged snapshots and routes commands`() async {
     let clock = TestClock()
     let brightness = Mutex<Float>(0.5)
     let setVolumeCalls = Mutex<[(AudioDeviceID, Float)]>([])
@@ -46,10 +46,12 @@ struct CoreServiceTests {
             setVolumeCalls.withLock {
               $0.append((deviceID, data.assumingMemoryBound(to: Float32.self).pointee))
             }
+
           case kAudioDevicePropertyMute:
             setMutedCalls.withLock {
               $0.append((deviceID, data.assumingMemoryBound(to: UInt32.self).pointee != 0))
             }
+
           default:
             break
           }
@@ -70,7 +72,7 @@ struct CoreServiceTests {
               size: nil,
               cgDirectDisplayID: 10,
             ),
-          ),
+          )
         ]
       }
       $0.displayServicesClient.getBrightness = { _, outBrightness in
@@ -105,7 +107,7 @@ struct CoreServiceTests {
       latest = next
     }
     #expect(latest.controls == [
-      DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.5),
+      DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.5)
     ])
 
     await service.performCommand(.setVolume(1, 0.7))
@@ -122,7 +124,7 @@ struct CoreServiceTests {
 
     let refreshed = await iterator.next()
     #expect(refreshed?.controls == [
-      DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.3),
+      DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.3)
     ])
 
     await service.stop()

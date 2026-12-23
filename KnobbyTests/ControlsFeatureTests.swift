@@ -12,8 +12,8 @@ import Testing
 @Suite("ControlsFeature")
 struct ControlsFeatureTests {
 
-  @Test("appLaunched starts hotKeyManager and Core stream, toggles visibility, and stops on terminate")
-  func lifecycleAndVisibility() async {
+  @Test
+  func `appLaunched starts hotKeyManager and Core stream, toggles visibility, and stops on terminate`() async {
     let (pressStream, pressContinuation) = AsyncStream<EventType>.makeStream()
     let (snapshotStream, snapshotContinuation) = AsyncStream<CoreSnapshot>.makeStream()
     let started = Mutex(false)
@@ -58,8 +58,8 @@ struct ControlsFeatureTests {
     #expect(stopped.withLock { $0 })
   }
 
-  @Test("Keyboard and slider adjustments clamp values, track focus, unmute on nonzero volume, and send Core commands")
-  func adjustmentsAndMute() async {
+  @Test
+  func `Keyboard and slider adjustments clamp values, track focus, unmute on nonzero volume, and send Core commands`() async {
     let commands = Mutex<[CoreCommand]>([])
 
     let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.95, isMuted: true)
@@ -117,8 +117,8 @@ struct ControlsFeatureTests {
     ])
   }
 
-  @Test("ControlsView updates slider floatValue when store state changes from empty")
-  func viewUpdatesSliderOnStoreMutation() async throws {
+  @Test
+  func `ControlsView updates slider floatValue when store state changes from empty`() async throws {
     let speaker = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.4)
     let display = DeviceControl(kind: .display(10), deviceName: "Display", currentValue: 0.6)
     let store = Store(initialState: ControlsFeature.State()) {
@@ -152,8 +152,8 @@ struct ControlsFeatureTests {
     #expect(slider.floatValue == 0.85)
   }
 
-  @Test("DeviceControl symbols, formatted values, and accessibility descriptions")
-  func controlPresentation() {
+  @Test
+  func `DeviceControl symbols, formatted values, and accessibility descriptions`() {
     let low = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.2, isMuted: false)
     let mid = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.5, isMuted: false)
     let high = DeviceControl(kind: .audioOutput(1), deviceName: "Speakers", currentValue: 0.85, isMuted: false)

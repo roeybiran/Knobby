@@ -3,15 +3,8 @@ import CoreGraphics
 import Foundation
 
 public struct DeviceControl: Identifiable, Hashable, Sendable {
-  public enum Kind: Hashable, Sendable {
-    case audioOutput(AudioDeviceID)
-    case display(CGDirectDisplayID)
-  }
 
-  public let kind: Kind
-  public let deviceName: String
-  public var currentValue: Float
-  public var isMuted: Bool
+  // MARK: Lifecycle
 
   public init(
     kind: Kind,
@@ -24,6 +17,18 @@ public struct DeviceControl: Identifiable, Hashable, Sendable {
     self.currentValue = currentValue
     self.isMuted = isMuted
   }
+
+  // MARK: Public
+
+  public enum Kind: Hashable, Sendable {
+    case audioOutput(AudioDeviceID)
+    case display(CGDirectDisplayID)
+  }
+
+  public let kind: Kind
+  public let deviceName: String
+  public var currentValue: Float
+  public var isMuted: Bool
 
   public var id: Kind {
     kind

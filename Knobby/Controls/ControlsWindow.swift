@@ -7,7 +7,7 @@ final class ControlsWindow: NSPanel {
 
   init(store: StoreOf<ControlsFeature>) {
     self.store = store
-    self.controlsView = ControlsView(store: store)
+    controlsView = ControlsView(store: store)
     super.init(
       contentRect: .zero,
       styleMask: [.utilityWindow, .nonactivatingPanel, .closable, .fullSizeContentView],
@@ -39,12 +39,12 @@ final class ControlsWindow: NSPanel {
     observeToken = observe { [weak self] in
       guard let self else { return }
       let visible = self.store.isVisible
-      guard visible != self.lastRenderedVisibility else { return }
-      self.lastRenderedVisibility = visible
+      guard visible != lastRenderedVisibility else { return }
+      lastRenderedVisibility = visible
       if visible {
-        self.performShow()
+        performShow()
       } else {
-        self.performDismiss()
+        performDismiss()
       }
     }
   }

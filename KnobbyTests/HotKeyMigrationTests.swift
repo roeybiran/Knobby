@@ -10,8 +10,8 @@ import Testing
 @Suite("HotKeyMigration")
 struct HotKeyMigrationTests {
 
-  @Test("Migrates a valid KeyboardShortcuts JSON payload and removes the legacy key")
-  func migratesValidShortcut() {
+  @Test
+  func `Migrates a valid KeyboardShortcuts JSON payload and removes the legacy key`() {
     let carbonModifiers = cmdKey | shiftKey | optionKey | controlKey
     let payload = #"{"carbonKeyCode":\#(kVK_ANSI_J),"carbonModifiers":\#(carbonModifiers)}"#
     let removedKey = LockIsolated<String?>(nil)
@@ -40,8 +40,8 @@ struct HotKeyMigrationTests {
     #expect(removedKey.value == HotKeyMigration.legacyToggleKnobbyKey)
   }
 
-  @Test("Does not overwrite an already-registered RBKit shortcut")
-  func preservesExistingRBKitShortcut() {
+  @Test
+  func `Does not overwrite an already-registered RBKit shortcut`() {
     let payload = #"{"carbonKeyCode":\#(kVK_ANSI_K),"carbonModifiers":\#(cmdKey)}"#
     let removedKey = LockIsolated<String?>(nil)
     let didRegister = LockIsolated(false)
@@ -64,8 +64,8 @@ struct HotKeyMigrationTests {
     #expect(removedKey.value == HotKeyMigration.legacyToggleKnobbyKey)
   }
 
-  @Test("Clears legacy disabled boolean value without registering")
-  func clearsDisabledLegacyShortcut() {
+  @Test
+  func `Clears legacy disabled boolean value without registering`() {
     let removedKey = LockIsolated<String?>(nil)
     let didRegister = LockIsolated(false)
 
@@ -87,8 +87,8 @@ struct HotKeyMigrationTests {
     #expect(removedKey.value == HotKeyMigration.legacyToggleKnobbyKey)
   }
 
-  @Test("Ignores unknown key codes and removes the legacy key")
-  func ignoresUnknownKeyCode() {
+  @Test
+  func `Ignores unknown key codes and removes the legacy key`() {
     let payload = #"{"carbonKeyCode":9999,"carbonModifiers":\#(cmdKey)}"#
     let removedKey = LockIsolated<String?>(nil)
     let didRegister = LockIsolated(false)
@@ -113,8 +113,8 @@ struct HotKeyMigrationTests {
     #expect(removedKey.value == HotKeyMigration.legacyToggleKnobbyKey)
   }
 
-  @Test("No-ops when no legacy key exists")
-  func noOpWhenAbsent() {
+  @Test
+  func `No-ops when no legacy key exists`() {
     let didCheckStatus = LockIsolated(false)
 
     withDependencies {

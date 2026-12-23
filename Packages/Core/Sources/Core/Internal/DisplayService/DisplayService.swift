@@ -5,26 +5,8 @@ import Foundation
 import RBKit
 
 actor DisplayService {
-  private final class ObserverBox: Sendable {
-    let onChange: @Sendable () -> Void
 
-    init(_ onChange: @escaping @Sendable () -> Void) {
-      self.onChange = onChange
-    }
-  }
-  @Dependency(\.continuousClock) private var continuousClock
-  @Dependency(\.displayServicesClient) private var displayServicesClient
-  @Dependency(\.notificationCenter) private var notificationCenter
-  @Dependency(\.screenClient) private var screenClient
-
-  private var controls = [DeviceControl]()
-  private var hasEmittedInitial = false
-  private var monitoredDisplayIDs = [CGDirectDisplayID]()
-  private var sessionID = 0
-  private var screenChangesTask: Task<Void, Never>?
-  private var brightnessChangesTask: Task<Void, Never>?
-  private var debounceTask: Task<Void, Never>?
-  private var continuation: AsyncStream<[DeviceControl]>.Continuation?
+  // MARK: Lifecycle
 
   init() { }
 
@@ -33,6 +15,8 @@ actor DisplayService {
     brightnessChangesTask?.cancel()
     debounceTask?.cancel()
   }
+
+  // MARK: Internal
 
   func start() async -> AsyncStream<[DeviceControl]> {
     stop()
@@ -47,7 +31,7 @@ actor DisplayService {
 
     await refresh(ifSessionMatches: currentSessionID)
 
-    guard self.sessionID == currentSessionID else {
+    guard sessionID == currentSessionID else {
       continuation.finish()
       return stream
     }
@@ -126,6 +110,36 @@ actor DisplayService {
     }
     _ = displayServicesClient.setBrightness(displayID, clamped)
   }
+
+  // MARK: Private
+
+  private final class ObserverBox: Sendable {
+
+    // MARK: Lifecycle
+
+    init(_ onChange: @escaping @Sendable () -> Void) {
+      self.onChange = onChange
+    }
+
+    // MARK: Internal
+
+    let onChange: @Sendable () -> Void
+
+  }
+
+  @Dependency(\.continuousClock) private var continuousClock
+  @Dependency(\.displayServicesClient) private var displayServicesClient
+  @Dependency(\.notificationCenter) private var notificationCenter
+  @Dependency(\.screenClient) private var screenClient
+
+  private var controls = [DeviceControl]()
+  private var hasEmittedInitial = false
+  private var monitoredDisplayIDs = [CGDirectDisplayID]()
+  private var sessionID = 0
+  private var screenChangesTask: Task<Void, Never>?
+  private var brightnessChangesTask: Task<Void, Never>?
+  private var debounceTask: Task<Void, Never>?
+  private var continuation: AsyncStream<[DeviceControl]>.Continuation?
 
   private func brightness(for displayID: CGDirectDisplayID) -> Float? {
     var value = Float.zero

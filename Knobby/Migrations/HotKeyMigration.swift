@@ -3,12 +3,10 @@ import Foundation
 import RBKit
 
 enum HotKeyMigration {
-  nonisolated static let legacyToggleKnobbyKey = "KeyboardShortcuts_toggleKnobby"
 
-  private struct LegacyShortcut: Decodable {
-    let carbonKeyCode: Int
-    let carbonModifiers: Int
-  }
+  // MARK: Internal
+
+  nonisolated static let legacyToggleKnobbyKey = "KeyboardShortcuts_toggleKnobby"
 
   @MainActor
   static func migrate() {
@@ -29,4 +27,12 @@ enum HotKeyMigration {
     let hotKey = HotKey(key: key, modifiers: Modifiers(carbon: legacy.carbonModifiers))
     hotKeyManagerClient.register(hotKey, .toggleKnobby)
   }
+
+  // MARK: Private
+
+  private struct LegacyShortcut: Decodable {
+    let carbonKeyCode: Int
+    let carbonModifiers: Int
+  }
+
 }

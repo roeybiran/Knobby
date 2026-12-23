@@ -16,7 +16,7 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
           "Toggle \(String.APP_NAME)",
           selector: #selector(toggleKnobby(_:)),
           target: self,
-        ),
+        )
       ],
       websiteURL: .WEBSITE,
       acknowledgements: [

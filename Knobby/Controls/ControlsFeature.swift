@@ -6,6 +6,9 @@ import RBKit
 
 @Reducer
 struct ControlsFeature {
+
+  // MARK: Internal
+
   @ObservableState
   struct State: Equatable {
     var controls: IdentifiedArrayOf<DeviceControl> = []

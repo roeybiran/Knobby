@@ -1,19 +1,8 @@
 import Foundation
 
 actor CoreService {
-  private let audioService: AudioService
-  private let displayService: DisplayService
 
-  private struct State {
-    var audioControls = [DeviceControl]()
-    var displayControls = [DeviceControl]()
-    var lastEmittedSnapshot: CoreSnapshot?
-  }
-
-  private var state = State()
-  private var sessionID = 0
-  private var streamTasks = [Task<Void, Never>]()
-  private var continuation: AsyncStream<CoreSnapshot>.Continuation?
+  // MARK: Lifecycle
 
   init(
     audioService: AudioService = AudioService(),
@@ -29,6 +18,8 @@ actor CoreService {
     }
   }
 
+  // MARK: Internal
+
   func start() async -> AsyncStream<CoreSnapshot> {
     await stop()
     state = State()
@@ -39,13 +30,13 @@ actor CoreService {
     self.continuation = continuation
 
     let audioUpdates = await audioService.start()
-    guard self.sessionID == currentSessionID else {
+    guard sessionID == currentSessionID else {
       continuation.finish()
       return stream
     }
 
     let displayUpdates = await displayService.start()
-    guard self.sessionID == currentSessionID else {
+    guard sessionID == currentSessionID else {
       continuation.finish()
       return stream
     }
@@ -102,6 +93,22 @@ actor CoreService {
       await displayService.setBrightness(value, for: displayID)
     }
   }
+
+  // MARK: Private
+
+  private struct State {
+    var audioControls = [DeviceControl]()
+    var displayControls = [DeviceControl]()
+    var lastEmittedSnapshot: CoreSnapshot?
+  }
+
+  private let audioService: AudioService
+  private let displayService: DisplayService
+
+  private var state = State()
+  private var sessionID = 0
+  private var streamTasks = [Task<Void, Never>]()
+  private var continuation: AsyncStream<CoreSnapshot>.Continuation?
 
   private func updateAudioControls(_ controls: [DeviceControl], sessionID: Int) {
     guard self.sessionID == sessionID else { return }

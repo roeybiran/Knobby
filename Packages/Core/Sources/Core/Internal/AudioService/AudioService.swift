@@ -3,22 +3,8 @@ import Dependencies
 import Foundation
 
 actor AudioService {
-  private struct Device {
-    let id: AudioDeviceID
-    let name: String
-  }
 
-  @Dependency(\.audioObjectClient) private var audioObjectClient
-  @Dependency(\.continuousClock) private var continuousClock
-
-  private var controls = [DeviceControl]()
-  private var hasEmittedInitial = false
-  private var monitoredDeviceIDs = [AudioDeviceID]()
-  private var sessionID = 0
-  private var deviceChangesTask: Task<Void, Never>?
-  private var levelChangesTask: Task<Void, Never>?
-  private var debounceTask: Task<Void, Never>?
-  private var continuation: AsyncStream<[DeviceControl]>.Continuation?
+  // MARK: Lifecycle
 
   init() { }
 
@@ -27,6 +13,8 @@ actor AudioService {
     levelChangesTask?.cancel()
     debounceTask?.cancel()
   }
+
+  // MARK: Internal
 
   func start() -> AsyncStream<[DeviceControl]> {
     stop()
@@ -149,6 +137,25 @@ actor AudioService {
     }
     writeMuted(muted, for: deviceID)
   }
+
+  // MARK: Private
+
+  private struct Device {
+    let id: AudioDeviceID
+    let name: String
+  }
+
+  @Dependency(\.audioObjectClient) private var audioObjectClient
+  @Dependency(\.continuousClock) private var continuousClock
+
+  private var controls = [DeviceControl]()
+  private var hasEmittedInitial = false
+  private var monitoredDeviceIDs = [AudioDeviceID]()
+  private var sessionID = 0
+  private var deviceChangesTask: Task<Void, Never>?
+  private var levelChangesTask: Task<Void, Never>?
+  private var debounceTask: Task<Void, Never>?
+  private var continuation: AsyncStream<[DeviceControl]>.Continuation?
 
   private func syncLevelSubscription() {
     let deviceIDs = controls.compactMap { control -> AudioDeviceID? in

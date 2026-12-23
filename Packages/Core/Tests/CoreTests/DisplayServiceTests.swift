@@ -10,8 +10,9 @@ import Testing
 
 @Suite("DisplayService")
 struct DisplayServiceTests {
-  @Test("Deduplicates display IDs, debounces echo notifications during rapid writes, and reacts to external brightness changes")
-  func deduplicationAndDebounce() async {
+  @Test
+  func `Deduplicates display IDs, debounces echo notifications during rapid writes, and reacts to external brightness changes`(
+  ) async {
     let clock = TestClock()
     let brightness = Mutex<Float>(0.5)
     let brightnessReads = Mutex(0)
@@ -77,7 +78,7 @@ struct DisplayServiceTests {
 
     let initial = await iterator.next()
     #expect(initial == [
-      DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.5),
+      DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.5)
     ])
     #expect(brightnessReads.withLock { $0 } == 1)
 
@@ -97,7 +98,7 @@ struct DisplayServiceTests {
 
     let externalUpdate = await iterator.next()
     #expect(externalUpdate == [
-      DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.25),
+      DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.25)
     ])
 
     await service.stop()

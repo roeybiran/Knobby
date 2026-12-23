@@ -13,7 +13,7 @@ final class ControlRowView: NSView {
   ) {
     self.onSliderChange = onSliderChange
     self.onMuteTap = onMuteTap
-    self.currentImageName = control.imageName
+    currentImageName = control.imageName
     super.init(frame: .zero)
 
     wantsLayer = true
@@ -156,6 +156,12 @@ final class ControlRowView: NSView {
   private var currentImageName: String
   private var isRowFocused = false
 
+  private static func makeSymbolImage(name: String, accessibilityDescription: String) -> NSImage? {
+    let config = NSImage.SymbolConfiguration(textStyle: .body)
+    return NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)?
+      .withSymbolConfiguration(config)
+  }
+
   private func updateHighlightFill() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
       layer?.backgroundColor = isRowFocused
@@ -178,12 +184,6 @@ final class ControlRowView: NSView {
       window?.makeFirstResponder(slider)
     }
     onMuteTap()
-  }
-
-  private static func makeSymbolImage(name: String, accessibilityDescription: String) -> NSImage? {
-    let config = NSImage.SymbolConfiguration(textStyle: .body)
-    return NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)?
-      .withSymbolConfiguration(config)
   }
 
 }

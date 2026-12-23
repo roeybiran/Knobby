@@ -39,7 +39,7 @@ struct AudioObjectClient: Sendable {
   ) -> OSStatus = { _, _, _, _ in kAudioHardwareUnspecifiedError }
 
   var propertyChanges: @Sendable (
-    _ targets: [(AudioObjectID, AudioObjectPropertyAddress)],
+    _ targets: [(AudioObjectID, AudioObjectPropertyAddress)]
   ) -> AsyncStream<Void> = { _ in .never }
 }
 

@@ -13,6 +13,7 @@ extension DeviceControl {
       } else {
         "speaker.wave.3.fill"
       }
+
     case .display:
       currentValue < 0.5 ? "sun.min.fill" : "sun.max.fill"
     }

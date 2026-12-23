@@ -37,7 +37,10 @@ final class ControlsView: NSView {
         columnsStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -.CONTROLS_BOTTOM_PADDING),
 
         menuButton.centerYAnchor.constraint(equalTo: columnsStack.topAnchor, constant: .CONTROLS_MENU_BUTTON_TOP_OFFSET),
-        menuButton.trailingAnchor.constraint(equalTo: columnsStack.trailingAnchor, constant: -.CONTROLS_MENU_BUTTON_TRAILING_PADDING),
+        menuButton.trailingAnchor.constraint(
+          equalTo: columnsStack.trailingAnchor,
+          constant: -.CONTROLS_MENU_BUTTON_TRAILING_PADDING,
+        ),
         menuButton.widthAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
         menuButton.heightAnchor.constraint(equalToConstant: .CONTROLS_MENU_BUTTON_SIZE),
 
@@ -147,8 +150,8 @@ final class ControlsView: NSView {
     CATransaction.begin()
     CATransaction.setCompletionBlock { [weak self] in
       Task { @MainActor [weak self] in
-        guard let self, self.controlsAnimationID == animationID else { return }
-        self.contentView.contentFilters = []
+        guard let self, controlsAnimationID == animationID else { return }
+        contentView.contentFilters = []
       }
     }
 
@@ -347,7 +350,7 @@ final class ControlsView: NSView {
       )
     }
 
-    if !audioControls.isEmpty && !displayControls.isEmpty {
+    if !audioControls.isEmpty, !displayControls.isEmpty {
       let divider = NSBox()
       divider.boxType = .separator
       divider.translatesAutoresizingMaskIntoConstraints = false
@@ -411,7 +414,10 @@ final class ControlsView: NSView {
     headerContainer.addSubview(headerLabel)
     NSLayoutConstraint.activate([
       headerLabel.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: .ROW_HORIZONTAL_PADDING),
-      headerLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerContainer.trailingAnchor, constant: -.ROW_HORIZONTAL_PADDING),
+      headerLabel.trailingAnchor.constraint(
+        lessThanOrEqualTo: headerContainer.trailingAnchor,
+        constant: -.ROW_HORIZONTAL_PADDING,
+      ),
       headerLabel.topAnchor.constraint(equalTo: headerContainer.topAnchor),
       headerLabel.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor, constant: -.CONTROLS_HEADER_BOTTOM_PADDING),
       headerContainer.widthAnchor.constraint(equalToConstant: width),
@@ -452,7 +458,7 @@ final class ControlsView: NSView {
           DeviceControl(kind: .audioOutput(2), deviceName: "MacBook Pro Speakers", currentValue: 0.25, isMuted: true),
           DeviceControl(kind: .display(10), deviceName: "Studio Display", currentValue: 0.55),
           DeviceControl(kind: .display(20), deviceName: "Built-in Retina Display", currentValue: 0.8),
-        ],
+        ]
       )
     ) {
       ControlsFeature()
@@ -469,7 +475,7 @@ final class ControlsView: NSView {
           DeviceControl(kind: .audioOutput(2), deviceName: "Studio Display Speakers", currentValue: 0.45),
           DeviceControl(kind: .audioOutput(3), deviceName: "MacBook Pro Speakers", currentValue: 0.15, isMuted: true),
           DeviceControl(kind: .display(10), deviceName: "Built-in Retina Display", currentValue: 0.8),
-        ],
+        ]
       )
     ) {
       ControlsFeature()
