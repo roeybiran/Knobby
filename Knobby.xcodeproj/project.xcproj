@@ -103,7 +103,7 @@
         "CODE_SIGN_IDENTITY[config=Release][sdk=macosx*]": "Developer ID Application",
         "CODE_SIGN_STYLE": "Manual",
         "COMBINE_HIDPI_IMAGES": "YES",
-        "CURRENT_PROJECT_VERSION": "16",
+        "CURRENT_PROJECT_VERSION": "17",
         "DEAD_CODE_STRIPPING": "YES",
         "DEVELOPMENT_TEAM[config=Debug]": "",
         "DEVELOPMENT_TEAM[config=Debug][sdk=macosx*]": "",
