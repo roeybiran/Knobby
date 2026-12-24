@@ -44,7 +44,6 @@ struct ControlsFeature {
     case minimizeKeyPressed
     case muteButtonTapped(DeviceControl.Kind)
     case muteKeyPressed
-    case reopenRequested
     case showRequested
     case sliderChanged(DeviceControl.Kind, Float)
     case snapshotUpdated(CoreSnapshot)
@@ -95,7 +94,7 @@ struct ControlsFeature {
           ? .send(.dismissRequested)
           : .send(.showRequested)
 
-      case .reopenRequested, .showRequested:
+      case .showRequested:
         state.isVisible = true
         state.targetScreenFrame = preferredScreenClient.preferredScreen()?.frame
         if state.focusedKind == nil || state.controls[id: state.focusedKind!] == nil {

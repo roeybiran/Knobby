@@ -42,8 +42,11 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
 
   @objc
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-    store.send(.reopenRequested)
-    nsApplicationClient.activate()
+    let wasVisible = store.isVisible
+    store.send(.toggleRequested)
+    if !wasVisible {
+      nsApplicationClient.activate()
+    }
     return false
   }
 
