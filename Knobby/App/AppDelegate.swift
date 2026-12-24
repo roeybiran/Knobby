@@ -35,10 +35,12 @@ final class AppDelegate: RBMenuBarAppDelegate<SettingsView, EmptyView> {
     HotKeyMigration.migrate()
   }
 
+  @objc
   func applicationWillTerminate(_: Notification) {
     store.send(.appWillTerminate)
   }
 
+  @objc
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
     store.send(.reopenRequested)
     nsApplicationClient.activate()
