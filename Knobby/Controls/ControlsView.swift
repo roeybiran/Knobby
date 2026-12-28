@@ -58,6 +58,7 @@ final class ControlsView: NSView {
         focusedKind: store.effectiveFocusedKind,
       )
       if didRebuild {
+        onContentSizeChange?()
         restoreFocusIfNeeded()
       }
     }
@@ -74,9 +75,20 @@ final class ControlsView: NSView {
 
   // MARK: Internal
 
+  var onContentSizeChange: (() -> Void)?
+
   var firstSlider: NSSlider? {
     guard let kind = visibleControlKinds.first else { return nil }
     return rowsByKind[kind]?.slider
+  }
+
+  var preferredPanelSize: NSSize {
+    notchView.layoutSubtreeIfNeeded()
+    let size = notchView.fittingSize
+    return NSSize(
+      width: ceil(size.width) + .PANEL_ANIMATION_OVERSHOOT_PADDING * 2,
+      height: ceil(size.height) + .PANEL_ANIMATION_OVERSHOOT_PADDING,
+    )
   }
 
   func updateTopInset(for screen: NSScreen?) {
@@ -122,8 +134,11 @@ final class ControlsView: NSView {
     store.send(.cancelPressed)
   }
 
-  func animateControlsIn() {
-    guard let layer = contentView.layer else { return }
+  func animateControlsIn(onComplete: (@MainActor () -> Void)? = nil) {
+    guard let layer = contentView.layer else {
+      onComplete?()
+      return
+    }
     controlsAnimationID += 1
     let animationID = controlsAnimationID
 
@@ -152,8 +167,11 @@ final class ControlsView: NSView {
       Task { @MainActor [weak self] in
         guard let self, controlsAnimationID == animationID else { return }
         contentView.contentFilters = []
+        onComplete?()
       }
     }
+
+    let beginTime = delay > 0 ? CACurrentMediaTime() + delay : 0
 
     let opacityAnimation = CABasicAnimation(keyPath: "opacity")
     opacityAnimation.fromValue = fromOpacity
@@ -161,7 +179,7 @@ final class ControlsView: NSView {
     opacityAnimation.duration = duration
     opacityAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
     if delay > 0 {
-      opacityAnimation.beginTime = CACurrentMediaTime() + delay
+      opacityAnimation.beginTime = beginTime
       opacityAnimation.fillMode = .backwards
     }
     layer.add(opacityAnimation, forKey: .CONTROLS_OPACITY_ANIMATION_KEY)
@@ -172,7 +190,7 @@ final class ControlsView: NSView {
     blurAnimation.duration = duration
     blurAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
     if delay > 0 {
-      blurAnimation.beginTime = CACurrentMediaTime() + delay
+      blurAnimation.beginTime = beginTime
       blurAnimation.fillMode = .backwards
     }
     layer.add(blurAnimation, forKey: .CONTROLS_BLUR_ANIMATION_KEY)
@@ -276,16 +294,19 @@ final class ControlsView: NSView {
   private var contentTopConstraint: NSLayoutConstraint?
   private var controlsAnimationID = 0
 
+  private lazy var blurFilter: CIFilter? = {
+    guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+    filter.name = .CONTROLS_BLUR_FILTER_NAME
+    filter.setDefaults()
+    return filter
+  }()
+
   private func attachControlsBlurFilter(radius: CGFloat) {
-    if let existing = contentView.contentFilters.first(where: { $0.name == .CONTROLS_BLUR_FILTER_NAME }) {
-      existing.setValue(radius, forKey: kCIInputRadiusKey)
-      return
-    }
-    guard let blurFilter = CIFilter(name: "CIGaussianBlur") else { return }
-    blurFilter.name = .CONTROLS_BLUR_FILTER_NAME
-    blurFilter.setDefaults()
+    guard let blurFilter else { return }
     blurFilter.setValue(radius, forKey: kCIInputRadiusKey)
-    contentView.contentFilters = [blurFilter]
+    if contentView.contentFilters.isEmpty {
+      contentView.contentFilters = [blurFilter]
+    }
   }
 
   private func observeFirstResponder() {

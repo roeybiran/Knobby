@@ -20,6 +20,7 @@ extension String {
   static let CONTROLS_BLUR_ANIMATION_KEY = Self("controlsBlur")
   static let CONTROLS_OPACITY_ANIMATION_KEY = Self("controlsOpacity")
   static let PANEL_TRANSFORM_ANIMATION_KEY = Self("transformAnim")
+  static let PANEL_OPACITY_ANIMATION_KEY = Self("panelOpacity")
 }
 
 extension Float {
@@ -27,17 +28,19 @@ extension Float {
 }
 
 extension CFTimeInterval {
-  static let PANEL_SHOW_DURATION = Self(0.3)
-  static let PANEL_HIDE_DURATION = Self(0.25)
-  static let CONTROLS_IN_DELAY = Self(0.04)
-  static let CONTROLS_IN_DURATION = Self(0.26)
-  static let CONTROLS_IN_INTERRUPTED_DURATION = Self(0.22)
-  static let CONTROLS_OUT_DURATION = Self(0.16)
+  static let PANEL_SHOW_DURATION = Self(0.32)
+  static let PANEL_SHOW_OPACITY_DURATION = Self(0.06)
+  static let PANEL_HIDE_DURATION = Self(0.24)
+  static let CONTROLS_IN_DELAY = Self(0.08)
+  static let CONTROLS_IN_DURATION = Self(0.22)
+  static let CONTROLS_IN_INTERRUPTED_DURATION = Self(0.18)
+  static let CONTROLS_OUT_DURATION = Self(0.12)
 }
 
 extension CGFloat {
   static let KNOBBY_WIDTH = Self(300)
-  static let PANEL_SHOW_BOUNCE = Self(0.3)
+  static let PANEL_SHOW_BOUNCE = Self(0.28)
+  static let PANEL_ANIMATION_OVERSHOOT_PADDING = Self(48)
 
   static let CONTROLS_CORNER_RADIUS = Self(24)
   static let CONTROLS_TOP_PADDING = Self(14)
@@ -52,7 +55,7 @@ extension CGFloat {
   static let CONTROLS_MENU_BUTTON_TRAILING_PADDING = Self(8)
   static let CONTROLS_MENU_BUTTON_TOP_OFFSET = Self(7)
   static let CONTROLS_MENU_POPUP_OFFSET = Self(4)
-  static let CONTROLS_BLUR_RADIUS = Self(6)
+  static let CONTROLS_BLUR_RADIUS = Self(8)
 
   static let ROW_CORNER_RADIUS = Self(12)
   static let ROW_HORIZONTAL_PADDING = Self(10)
