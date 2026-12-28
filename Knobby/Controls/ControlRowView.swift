@@ -1,5 +1,9 @@
 import AppKit
 import Core
+import Observation
+import SwiftUI
+
+// MARK: - ControlRowView
 
 final class ControlRowView: NSView {
 
@@ -14,6 +18,12 @@ final class ControlRowView: NSView {
     self.onSliderChange = onSliderChange
     self.onMuteTap = onMuteTap
     currentImageName = control.imageName
+    valueModel = ValueModel(
+      text: control.formattedValue,
+      numericValue: Double((control.currentValue * 100).rounded()),
+      color: .ROW_VALUE_UNFOCUSED,
+    )
+    valueLabelView = NSHostingView(rootView: ValueLabelView(model: valueModel))
     super.init(frame: .zero)
 
     wantsLayer = true
@@ -26,12 +36,11 @@ final class ControlRowView: NSView {
     titleLabel.lineBreakMode = .byTruncatingTail
     titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-    valueLabel.stringValue = control.formattedValue
-    valueLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-    valueLabel.alignment = .right
-    valueLabel.setContentHuggingPriority(.required, for: .horizontal)
+    valueLabelView.sizingOptions = [.intrinsicContentSize]
+    valueLabelView.setContentHuggingPriority(.required, for: .horizontal)
+    valueLabelView.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-    let header = NSStackView(views: [titleLabel, valueLabel])
+    let header = NSStackView(views: [titleLabel, valueLabelView])
     header.orientation = .horizontal
     header.alignment = .firstBaseline
     header.distribution = .fill
@@ -99,7 +108,8 @@ final class ControlRowView: NSView {
   let slider = NSSlider()
 
   func configure(control: DeviceControl, isFocused: Bool) {
-    if !(slider.cell?.isHighlighted ?? false) {
+    let isDragging = slider.cell?.isHighlighted ?? false
+    if !isDragging {
       slider.floatValue = control.currentValue
     }
 
@@ -108,8 +118,20 @@ final class ControlRowView: NSView {
       slider.setAccessibilityLabel(control.deviceName)
     }
 
-    if valueLabel.stringValue != control.formattedValue {
-      valueLabel.stringValue = control.formattedValue
+    let isMuted = control.isAudio && control.isMuted
+    let nextValueText = control.formattedValue
+    let nextNumericValue = Double((control.currentValue * 100).rounded())
+    let nextValueColor: NSColor = isMuted
+      ? .ROW_VALUE_MUTED
+      : (isFocused ? .ROW_VALUE_FOCUSED : .ROW_VALUE_UNFOCUSED)
+
+    if valueModel.text != nextValueText || valueModel.numericValue != nextNumericValue {
+      valueModel.shouldAnimate = !isDragging
+      valueModel.numericValue = nextNumericValue
+      valueModel.text = nextValueText
+    }
+    if valueModel.color != nextValueColor {
+      valueModel.color = nextValueColor
     }
 
     if currentImageName != control.imageName {
@@ -123,15 +145,10 @@ final class ControlRowView: NSView {
       }
     }
 
-    let isMuted = control.isAudio && control.isMuted
     isRowFocused = isFocused
     updateHighlightFill()
 
     titleLabel.textColor = isFocused ? .ROW_TITLE_FOCUSED : .ROW_TITLE_UNFOCUSED
-
-    valueLabel.textColor = isMuted
-      ? .ROW_VALUE_MUTED
-      : (isFocused ? .ROW_VALUE_FOCUSED : .ROW_VALUE_UNFOCUSED)
 
     iconImageView.contentTintColor = isMuted
       ? .ROW_ICON_MUTED
@@ -148,7 +165,8 @@ final class ControlRowView: NSView {
   // MARK: Private
 
   private let titleLabel = NSTextField(labelWithString: "")
-  private let valueLabel = NSTextField(labelWithString: "")
+  private let valueModel: ValueModel
+  private let valueLabelView: NSHostingView<ValueLabelView>
   private let iconButton = NSButton()
   private let iconImageView = NSImageView()
   private let onSliderChange: (Float) -> Void
@@ -186,4 +204,41 @@ final class ControlRowView: NSView {
     onMuteTap()
   }
 
+}
+
+// MARK: - ValueModel
+
+@Observable
+private final class ValueModel {
+
+  // MARK: Lifecycle
+
+  init(text: String, numericValue: Double, color: NSColor) {
+    self.text = text
+    self.numericValue = numericValue
+    self.color = color
+  }
+
+  // MARK: Internal
+
+  var text: String
+  var numericValue: Double
+  var color: NSColor
+  var shouldAnimate = false
+
+}
+
+// MARK: - ValueLabelView
+
+private struct ValueLabelView: View {
+  let model: ValueModel
+
+  var body: some View {
+    Text(model.text)
+      .font(.system(size: NSFont.smallSystemFontSize, weight: .regular).monospacedDigit())
+      .foregroundStyle(Color(nsColor: model.color))
+      .contentTransition(.numericText(value: model.numericValue))
+      .animation(model.shouldAnimate ? .snappy(duration: 0.16) : nil, value: model.text)
+      .fixedSize()
+  }
 }
